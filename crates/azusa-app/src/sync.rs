@@ -11,6 +11,7 @@ enum Command {
 
 /// A result sent back from the sync thread.
 pub enum SyncEvent {
+	ProgressSaved(ProgressChange),
 	ProgressFailed(SyncFailure),
 	Reloaded(Result<Vec<MediaListGroup>, anilist::Error>),
 }
@@ -51,15 +52,21 @@ impl ListSync {
 						let Ok(progress) = i32::try_from(change.progress) else {
 							continue;
 						};
-						if let Err(err) = session.update_progress(change.entry_id, progress) {
-							// Drop pending changes so AniList history has no gaps.
-							commands.try_iter().for_each(drop);
-							let lists = fetch_lists(&session)
-								.inspect_err(|err| log::warn!("reloading lists failed: {err}"))
-								.ok();
-							let _ = event_tx
-								.send(SyncEvent::ProgressFailed(SyncFailure { error: err, lists }));
-							ctx.request_repaint();
+						match session.update_progress(change.entry_id, progress) {
+							Ok(_) => {
+								let _ = event_tx.send(SyncEvent::ProgressSaved(change));
+								ctx.request_repaint();
+							}
+							Err(error) => {
+								// Drop pending changes so AniList history has no gaps.
+								commands.try_iter().for_each(drop);
+								let lists = fetch_lists(&session)
+									.inspect_err(|err| log::warn!("reloading lists failed: {err}"))
+									.ok();
+								let _ = event_tx
+									.send(SyncEvent::ProgressFailed(SyncFailure { error, lists }));
+								ctx.request_repaint();
+							}
 						}
 					}
 				}

@@ -285,6 +285,23 @@ impl Account {
 
 	fn poll(&mut self, progress_update_config: &ProgressUpdate) -> Option<Status> {
 		let status = match self.sync.poll() {
+			Some(SyncEvent::ProgressSaved(change)) => {
+				let title = self
+					.lists
+					.iter()
+					.flat_map(|group| group.entries.iter())
+					.find(|entry| entry.id == change.entry_id)
+					.and_then(|entry| entry.media.as_ref())
+					.and_then(|media| media.title.as_ref())
+					.and_then(|title| title.romaji.as_deref())
+					.unwrap_or("Unknown title")
+					.to_owned();
+
+				Some(Status::ProgressUpdated {
+					title,
+					progress: change.progress,
+				})
+			}
 			Some(SyncEvent::ProgressFailed(SyncFailure { error, lists })) => {
 				if let Some(lists) = lists {
 					self.lists = lists;

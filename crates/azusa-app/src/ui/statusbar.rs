@@ -8,6 +8,7 @@ pub enum Status {
 	Scanned { episodes: usize },
 	Syncing,
 	Synced,
+	ProgressUpdated { title: String, progress: u32 },
 	Error(String),
 }
 
@@ -33,6 +34,9 @@ pub fn show(ui: &mut egui::Ui, status: Option<&Status>) {
 				}
 				Some(Status::Synced) => {
 					ui.weak("Lists synced");
+				}
+				Some(Status::ProgressUpdated { title, progress }) => {
+					ui.weak(format!("{title}: progress set to {progress}"));
 				}
 				None => {}
 			});
