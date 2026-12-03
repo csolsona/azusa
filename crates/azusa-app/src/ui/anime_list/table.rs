@@ -11,12 +11,17 @@ use crate::sync::ProgressChange;
 
 const EDGE_MARGIN: f32 = 8.0;
 
+pub enum Action {
+	SetProgress(ProgressChange),
+	OpenAnimeInfo(i32),
+}
+
 pub fn show(
 	ui: &mut egui::Ui,
 	group: &MediaListGroup,
 	matched: Option<&HashMap<i32, Vec<LocalEpisode>>>,
-) -> Option<ProgressChange> {
-	let mut change = None;
+) -> Option<Action> {
+	let mut action = None;
 
 	egui::ScrollArea::horizontal().show(ui, |ui| {
 		TableBuilder::new(ui)
@@ -34,14 +39,14 @@ pub fn show(
 			.body(|body| {
 				body.rows(20.0, group.entries.len(), |row| {
 					let entry = &group.entries[row.index()];
-					if let Some(row_change) = entry_row(row, entry, matched) {
-						change = Some(row_change);
+					if let Some(row_action) = entry_row(row, entry, matched) {
+						action = Some(row_action);
 					}
 				});
 			});
 	});
 
-	change
+	action
 }
 
 fn header_row(mut header: TableRow<'_, '_>) {
@@ -80,7 +85,9 @@ fn entry_row(
 	mut row: TableRow<'_, '_>,
 	entry: &MediaList,
 	matched: Option<&HashMap<i32, Vec<LocalEpisode>>>,
-) -> Option<ProgressChange> {
+) -> Option<Action> {
+	let mut action = None;
+
 	let media = entry.media.as_ref();
 
 	let title = media
@@ -132,8 +139,10 @@ fn entry_row(
 	});
 
 	// Progress
-	let mut change = None;
-	row.col(|ui| change = progress_cell(ui, entry.id, progress, total_episodes, local_episodes));
+	row.col(|ui| {
+		action = progress_cell(ui, entry.id, progress, total_episodes, local_episodes)
+			.map(Action::SetProgress);
+	});
 
 	// Score
 	row.col(|ui| {
@@ -163,6 +172,10 @@ fn entry_row(
 		});
 	});
 
+	if row.response().double_clicked() {
+		action = media.map(|media| Action::OpenAnimeInfo(media.id));
+	}
+
 	row.response().context_menu(|ui| {
 		let play_next = ui.add_enabled(
 			next_episode.is_some(),
@@ -179,7 +192,7 @@ fn entry_row(
 		}
 	});
 
-	change
+	action
 }
 
 fn progress_cell(

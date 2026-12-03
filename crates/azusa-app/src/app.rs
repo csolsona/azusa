@@ -15,7 +15,7 @@ use crate::{
 	playback::{self, NowPlaying, watched_enough},
 	sync::{ListSync, ProgressChange, SyncEvent, SyncFailure, fetch_lists},
 	ui::{
-		anime_list, now_playing,
+		anime_info, anime_list, now_playing,
 		settings::Settings,
 		sidebar::{self, View},
 		statusbar::{self, Status},
@@ -220,6 +220,11 @@ impl eframe::App for AzusaApp {
 					View::NowPlaying => {
 						account.now_playing_view(ui, &self.config.playback.progress_update);
 					}
+					View::AnimeInfo(id) => {
+						if anime_info::show(ui, account.find_entry(id)) {
+							account.view = View::AnimeList;
+						}
+					}
 				},
 				AuthState::Failed(err) => {
 					ui.colored_label(ui.visuals().error_fg_color, err.to_string());
@@ -372,6 +377,10 @@ impl Account {
 
 	fn playing_entry(&self) -> Option<&MediaList> {
 		let playing = self.playing.as_ref()?;
+		self.find_entry(playing.file.media_id)
+	}
+
+	fn find_entry(&self, media_id: i32) -> Option<&MediaList> {
 		self.lists
 			.iter()
 			.flat_map(|group| group.entries.iter())
@@ -379,7 +388,7 @@ impl Account {
 				entry
 					.media
 					.as_ref()
-					.is_some_and(|media| media.id == playing.file.media_id)
+					.is_some_and(|media| media.id == media_id)
 			})
 	}
 
@@ -408,9 +417,14 @@ impl Account {
 			_ => None,
 		};
 
-		if let Some(change) = anime_list::show(ui, &self.lists, &mut self.selected_status, matched)
-		{
-			self.set_progress(change);
+		match anime_list::show(ui, &self.lists, &mut self.selected_status, matched) {
+			Some(anime_list::Action::SetProgress(change)) => {
+				self.set_progress(change);
+			}
+			Some(anime_list::Action::OpenAnimeInfo(anime_id)) => {
+				self.view = View::AnimeInfo(anime_id);
+			}
+			None => (),
 		}
 	}
 

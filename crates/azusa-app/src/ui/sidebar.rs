@@ -6,6 +6,7 @@ use super::style;
 pub enum View {
 	NowPlaying,
 	AnimeList,
+	AnimeInfo(i32),
 }
 
 pub fn show(ui: &mut egui::Ui, view: &mut View) {
