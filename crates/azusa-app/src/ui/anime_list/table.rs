@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use azusa_core::{
-	anilist::{MediaFormat, MediaList, MediaListGroup, MediaSeason},
+	anilist::{Media, MediaFormat, MediaList, MediaListGroup, MediaSeason},
 	library::LocalEpisode,
 };
 use eframe::egui;
@@ -128,10 +128,6 @@ fn entry_row(
 		.map(Vec::as_slice)
 		.unwrap_or_default();
 
-	let next_episode = local_episodes
-		.iter()
-		.find(|episode| episode.parsed.episode == progress + 1);
-
 	// Title
 	row.col(|ui| {
 		ui.add_space(EDGE_MARGIN);
@@ -177,22 +173,66 @@ fn entry_row(
 	}
 
 	row.response().context_menu(|ui| {
-		let play_next = ui.add_enabled(
-			next_episode.is_some(),
-			egui::Button::new("Play next episode"),
-		);
-
-		if play_next.clicked()
-			&& let Some(episode) = next_episode
+		if let Some(menu_action) = context_menu(ui, media, progress, total_episodes, local_episodes)
 		{
-			if let Err(err) = open::that_detached(&episode.path) {
-				log::warn!("could not open {}: {err}", episode.path.display());
-			}
-			ui.close();
+			action = Some(menu_action);
 		}
 	});
 
 	action
+}
+
+/// The row's right-click menu.
+fn context_menu(
+	ui: &mut egui::Ui,
+	media: Option<&Media>,
+	progress: u32,
+	total: Option<u32>,
+	episodes: &[LocalEpisode],
+) -> Option<Action> {
+	let mut action = None;
+
+	if ui.button("Anime info").clicked() {
+		action = media.map(|media| Action::OpenAnimeInfo(media.id));
+		ui.close();
+	}
+
+	ui.separator();
+
+	let next = total
+		.is_none_or(|total| progress < total)
+		.then_some(progress + 1);
+	let last_watched = (progress > 0).then_some(progress);
+
+	if let Some(number) = next {
+		play_button(ui, "Play next episode", number, episodes);
+	}
+	if let Some(number) = last_watched {
+		play_button(ui, "Play last episode", number, episodes);
+	}
+
+	action
+}
+
+/// Opens the episode's file. Disabled when it isn't in the library.
+fn play_button(ui: &mut egui::Ui, label: &str, number: u32, episodes: &[LocalEpisode]) {
+	let episode = episodes
+		.iter()
+		.find(|episode| episode.parsed.episode == number);
+
+	let button = ui.add_enabled(
+		episode.is_some(),
+		egui::Button::new(format!("{label} (#{number})")),
+	);
+
+	if button.clicked()
+		&& let Some(episode) = episode
+	{
+		if let Err(err) = open::that_detached(&episode.path) {
+			log::warn!("could not open {}: {err}", episode.path.display());
+		}
+		ui.close();
+	}
 }
 
 fn progress_cell(
