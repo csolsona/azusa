@@ -50,7 +50,7 @@ struct AnimeTitles<'a> {
 	titles: Vec<&'a str>,
 }
 
-/// Collects each listed anime's id with its romaji and English titles.
+/// Collects each listed anime's id with its titles.
 fn anime_titles(lists: &[MediaListGroup]) -> Vec<AnimeTitles<'_>> {
 	let mut entries = Vec::new();
 
@@ -64,6 +64,7 @@ fn anime_titles(lists: &[MediaListGroup]) -> Vec<AnimeTitles<'_>> {
 			let titles = [
 				media_title.romaji.as_deref(),
 				media_title.english.as_deref(),
+				media_title.native.as_deref(),
 			]
 			.into_iter()
 			.flatten()
@@ -303,12 +304,7 @@ mod tests {
 		assert_eq!(result[&186_497].len(), 2);
 	}
 
-	fn list_with(id: i32, romaji: &str) -> MediaListGroup {
-		let title = MediaTitle {
-			romaji: Some(romaji.to_string()),
-			english: None,
-			native: None,
-		};
+	fn list_with(id: i32, title: MediaTitle) -> MediaListGroup {
 		let media = Media {
 			id,
 			id_mal: None,
@@ -338,7 +334,14 @@ mod tests {
 
 	#[test]
 	fn matches_file_to_listed_anime() {
-		let lists = [list_with(186_497, "Koori no Jouheki")];
+		let lists = [list_with(
+			186_497,
+			MediaTitle {
+				romaji: Some("Koori no Jouheki".to_owned()),
+				english: None,
+				native: None,
+			},
+		)];
 		let file = "[Erai-raws] Koori no Jouheki - 06 [1080p][3722B06F].mkv";
 
 		assert_eq!(
@@ -349,5 +352,26 @@ mod tests {
 			})
 		);
 		assert_eq!(match_file(&lists, "[Erai-raws] Other Anime - 06.mkv"), None);
+	}
+
+	#[test]
+	fn matches_file_by_native_title() {
+		let lists = [list_with(
+			187_869,
+			MediaTitle {
+				romaji: None,
+				english: None,
+				native: Some("上伊那ぼたん、酔へる姿は百合の花".to_owned()),
+			},
+		)];
+		let file = "上伊那ぼたん、酔へる姿は百合の花 - 07 (1080p).mkv";
+
+		assert_eq!(
+			match_file(&lists, file),
+			Some(MatchedFile {
+				media_id: 187_869,
+				episode: 7
+			})
+		);
 	}
 }
