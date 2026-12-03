@@ -233,7 +233,7 @@ fn progress_cell(
 	let can_decrement = progress > 0;
 	let can_increment = total.is_none_or(|total| progress < total);
 
-	let decrement = can_decrement.then(|| bar_button(ui, decrement_rect, "-"));
+	let decrement = can_decrement.then(|| bar_button(ui, decrement_rect, "−"));
 	let increment = can_increment.then(|| bar_button(ui, increment_rect, "+"));
 
 	if decrement.is_some_and(|button| button.clicked()) {
