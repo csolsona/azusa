@@ -7,22 +7,24 @@ use crate::{
 	library::{LocalEpisode, parse_filename},
 };
 
+/// File titles mapped by the user to the media id they belong to.
+pub type TitleAliases = HashMap<String, i32>;
+
 /// Groups downloaded episodes by the listed anime they match.
 /// Unknown or ambiguous titles are dropped.
 #[must_use]
 pub fn match_library(
 	lists: &[MediaListGroup],
+	aliases: &TitleAliases,
 	episodes: Vec<LocalEpisode>,
 ) -> HashMap<i32, Vec<LocalEpisode>> {
-	let entries = anime_titles(lists);
-
-	let index = title_index(&entries);
+	let index = build_index(lists, aliases);
 
 	match_episodes(&index, episodes)
 }
 
-#[derive(Debug, PartialEq)]
 /// The listed anime and episode a video file belongs to.
+#[derive(Debug, PartialEq)]
 pub struct MatchedFile {
 	pub media_id: i32,
 	pub episode: u32,
@@ -31,17 +33,28 @@ pub struct MatchedFile {
 /// Identifies a video file by its name.
 /// Returns `None` for unparseable names and unknown or ambiguous titles.
 #[must_use]
-pub fn match_file(lists: &[MediaListGroup], file_name: &str) -> Option<MatchedFile> {
+pub fn match_file(
+	lists: &[MediaListGroup],
+	aliases: &TitleAliases,
+	file_name: &str,
+) -> Option<MatchedFile> {
 	let parsed = parse_filename(file_name)?;
 
-	let entries = anime_titles(lists);
-	let index = title_index(&entries);
+	let index = build_index(lists, aliases);
 	let media_id = find_anime(&index, &parsed.title)?;
 
 	Some(MatchedFile {
 		media_id,
 		episode: parsed.episode,
 	})
+}
+
+/// Indexes the listed anime by their titles and the user's aliases.
+fn build_index(lists: &[MediaListGroup], aliases: &TitleAliases) -> HashMap<String, TitleMatch> {
+	let entries = anime_titles(lists);
+	let mut index = title_index(&entries);
+	apply_aliases(&mut index, aliases);
+	index
 }
 
 /// An anime from the user's lists with the titles it can be matched by.
@@ -113,6 +126,13 @@ fn title_index(entries: &[AnimeTitles]) -> HashMap<String, TitleMatch> {
 	}
 
 	index
+}
+
+/// Adds the user's aliases to the index, overriding any match by title, ambiguous ones included.
+fn apply_aliases(index: &mut HashMap<String, TitleMatch>, aliases: &TitleAliases) {
+	for (title, id) in aliases {
+		index.insert(normalize_title(title), TitleMatch::Unique(*id));
+	}
 }
 
 /// Returns the anime a title unambiguously belongs to.
@@ -345,13 +365,16 @@ mod tests {
 		let file = "[Erai-raws] Koori no Jouheki - 06 [1080p][3722B06F].mkv";
 
 		assert_eq!(
-			match_file(&lists, file),
+			match_file(&lists, &HashMap::new(), file),
 			Some(MatchedFile {
 				media_id: 186_497,
 				episode: 6
 			})
 		);
-		assert_eq!(match_file(&lists, "[Erai-raws] Other Anime - 06.mkv"), None);
+		assert_eq!(
+			match_file(&lists, &HashMap::new(), "[Erai-raws] Other Anime - 06.mkv"),
+			None
+		);
 	}
 
 	#[test]
@@ -367,11 +390,44 @@ mod tests {
 		let file = "上伊那ぼたん、酔へる姿は百合の花 - 07 (1080p).mkv";
 
 		assert_eq!(
-			match_file(&lists, file),
+			match_file(&lists, &HashMap::new(), file),
 			Some(MatchedFile {
 				media_id: 187_869,
 				episode: 7
 			})
 		);
+	}
+
+	#[test]
+	fn alias_matches_unknown_title() {
+		let mut index = HashMap::new();
+		let aliases = TitleAliases::from([("Kamiina Botan".to_owned(), 187_869)]);
+
+		apply_aliases(&mut index, &aliases);
+
+		assert_eq!(
+			index.get("kamiinabotan"),
+			Some(&TitleMatch::Unique(187_869))
+		);
+	}
+
+	#[test]
+	fn alias_overrides_ambiguous_title() {
+		let mut index = title_index(&[
+			AnimeTitles {
+				id: 5680,
+				titles: vec!["K-ON!"],
+			},
+			AnimeTitles {
+				id: 7791,
+				titles: vec!["K-ON!"],
+			},
+		]);
+
+		let aliases = TitleAliases::from([("K-ON!".to_owned(), 5680)]);
+
+		apply_aliases(&mut index, &aliases);
+
+		assert_eq!(index.get("kon"), Some(&TitleMatch::Unique(5680)));
 	}
 }

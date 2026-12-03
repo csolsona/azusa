@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use azusa_core::library::TitleAliases;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -13,6 +14,7 @@ pub struct Config {
 #[serde(default)]
 pub struct LibraryConfig {
 	pub folders: Vec<PathBuf>,
+	pub aliases: TitleAliases,
 }
 
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]

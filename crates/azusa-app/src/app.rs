@@ -6,7 +6,7 @@ use std::{
 
 use azusa_core::{
 	anilist::{self, AccessToken, MediaList, MediaListGroup, MediaListStatus, Session},
-	library::{self, LocalEpisode},
+	library::{self, LocalEpisode, TitleAliases},
 };
 use eframe::egui;
 
@@ -83,8 +83,10 @@ impl AzusaApp {
 		}
 
 		if let AuthState::LoggedIn(account) = &mut self.auth
-			&& let Some(status) = account.poll(&self.config.playback.progress_update)
-		{
+			&& let Some(status) = account.poll(
+				&self.config.playback.progress_update,
+				&self.config.library.aliases,
+			) {
 			self.set_status(status);
 		}
 
@@ -92,7 +94,7 @@ impl AzusaApp {
 			&& let LibraryState::Scanned(episodes) = &mut self.library
 		{
 			let episodes = std::mem::take(episodes);
-			let matched = library::match_library(lists, episodes);
+			let matched = library::match_library(lists, &self.config.library.aliases, episodes);
 
 			let total_episodes: usize = matched.values().map(Vec::len).sum();
 			let total_anime: usize = matched.len();
@@ -285,7 +287,11 @@ impl Account {
 		}
 	}
 
-	fn poll(&mut self, progress_update_config: &ProgressUpdate) -> Option<Status> {
+	fn poll(
+		&mut self,
+		progress_update_config: &ProgressUpdate,
+		aliases: &TitleAliases,
+	) -> Option<Status> {
 		let status = match self.sync.poll() {
 			Some(SyncEvent::ProgressSaved(change)) => {
 				let title = self
@@ -328,7 +334,7 @@ impl Account {
 				self.set_progress(change);
 			}
 
-			match file_name.and_then(|name| library::match_file(&self.lists, &name)) {
+			match file_name.and_then(|name| library::match_file(&self.lists, aliases, &name)) {
 				Some(file) => {
 					self.playing = Some(NowPlaying {
 						file,
