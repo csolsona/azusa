@@ -1,12 +1,12 @@
 use eframe::egui;
 
-use super::style;
+use super::{anime_info, style};
 
 #[derive(PartialEq)]
 pub enum View {
 	NowPlaying,
 	AnimeList,
-	AnimeInfo(i32),
+	AnimeInfo(anime_info::Page),
 }
 
 pub fn show(ui: &mut egui::Ui, view: &mut View) {

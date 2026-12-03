@@ -2,7 +2,7 @@ use eframe::egui;
 
 use crate::{
 	config::{AutoUpdateConfig, Config, LibraryConfig, PlaybackConfig, ProgressUpdate},
-	ui::style,
+	ui::{selectable_list, style},
 };
 
 #[derive(Default)]
@@ -109,25 +109,14 @@ impl LibraryPage {
 	fn show(&mut self, ui: &mut egui::Ui, library: &mut LibraryConfig) {
 		ui.heading("Library");
 
-		egui::Frame::group(ui.style())
-			.inner_margin(0)
-			.show(ui, |ui| {
-				egui::ScrollArea::vertical()
-					.max_height(120.0)
-					.auto_shrink(false)
-					.show(ui, |ui| {
-						ui.spacing_mut().item_spacing.y = 0.0;
-						ui.with_layout(egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
-							for (i, path) in library.folders.iter().enumerate() {
-								ui.selectable_value(
-									&mut self.selected,
-									Some(i),
-									path.display().to_string(),
-								);
-							}
-						});
-					});
-			});
+		selectable_list::show(
+			ui,
+			library
+				.folders
+				.iter()
+				.map(|path| path.display().to_string()),
+			&mut self.selected,
+		);
 
 		ui.horizontal(|ui| {
 			if ui.button("Add").clicked()

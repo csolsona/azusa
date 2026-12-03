@@ -143,6 +143,16 @@ impl AzusaApp {
 		self.auth = AuthState::Waiting(rx);
 	}
 
+	/// Saves the config right away and rescans, so matches follow the new folders or aliases.
+	fn library_config_changed(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+		if let Some(storage) = frame.storage_mut() {
+			eframe::App::save(self, storage);
+			storage.flush();
+		}
+
+		self.start_scan(ctx);
+	}
+
 	/// Scans the library folders in a background thread.
 	fn start_scan(&mut self, ctx: &egui::Context) {
 		self.set_status(Status::Scanning);
@@ -201,6 +211,8 @@ impl eframe::App for AzusaApp {
 		let margin = if list_open { 0 } else { 8 };
 		let panel_frame = egui::Frame::central_panel(ui.style()).inner_margin(margin);
 
+		let mut aliases_changed = false;
+
 		egui::CentralPanel::default()
 			.frame(panel_frame)
 			.show(ui, |ui| match &mut self.auth {
@@ -215,14 +227,26 @@ impl eframe::App for AzusaApp {
 						ui.label("Waiting for the browser…");
 					});
 				}
-				AuthState::LoggedIn(account) => match account.view {
+				AuthState::LoggedIn(account) => match &mut account.view {
 					View::AnimeList => account.anime_list_view(ui, &self.library),
 					View::NowPlaying => {
 						account.now_playing_view(ui, &self.config.playback.progress_update);
 					}
-					View::AnimeInfo(id) => {
-						if anime_info::show(ui, account.find_entry(id)) {
-							account.view = View::AnimeList;
+					View::AnimeInfo(page) => {
+						let media_id = page.media_id;
+						let entry = find_entry(&account.lists, media_id);
+
+						match anime_info::show(ui, page, entry, &self.config.library.aliases) {
+							Some(anime_info::Action::Back) => account.view = View::AnimeList,
+							Some(anime_info::Action::AddAlias(title)) => {
+								self.config.library.aliases.insert(title, media_id);
+								aliases_changed = true;
+							}
+							Some(anime_info::Action::RemoveAlias(title)) => {
+								self.config.library.aliases.remove(&title);
+								aliases_changed = true;
+							}
+							None => {}
 						}
 					}
 				},
@@ -234,13 +258,10 @@ impl eframe::App for AzusaApp {
 				}
 			});
 
-		if self.settings.show(ui, &mut self.config) {
-			if let Some(storage) = frame.storage_mut() {
-				self.save(storage);
-				storage.flush();
-			}
+		let folders_changed = self.settings.show(ui, &mut self.config);
 
-			self.start_scan(ui.ctx());
+		if folders_changed || aliases_changed {
+			self.library_config_changed(ui.ctx(), frame);
 		}
 	}
 
@@ -377,19 +398,7 @@ impl Account {
 
 	fn playing_entry(&self) -> Option<&MediaList> {
 		let playing = self.playing.as_ref()?;
-		self.find_entry(playing.file.media_id)
-	}
-
-	fn find_entry(&self, media_id: i32) -> Option<&MediaList> {
-		self.lists
-			.iter()
-			.flat_map(|group| group.entries.iter())
-			.find(|entry| {
-				entry
-					.media
-					.as_ref()
-					.is_some_and(|media| media.id == media_id)
-			})
+		find_entry(&self.lists, playing.file.media_id)
 	}
 
 	fn finished_episode(&self, required_percent: u8) -> Option<ProgressChange> {
@@ -422,7 +431,7 @@ impl Account {
 				self.set_progress(change);
 			}
 			Some(anime_list::Action::OpenAnimeInfo(anime_id)) => {
-				self.view = View::AnimeInfo(anime_id);
+				self.view = View::AnimeInfo(anime_info::Page::new(anime_id));
 			}
 			None => (),
 		}
@@ -436,4 +445,16 @@ impl Account {
 			self.set_progress(change);
 		}
 	}
+}
+
+fn find_entry(lists: &[MediaListGroup], media_id: i32) -> Option<&MediaList> {
+	lists
+		.iter()
+		.flat_map(|group| group.entries.iter())
+		.find(|entry| {
+			entry
+				.media
+				.as_ref()
+				.is_some_and(|media| media.id == media_id)
+		})
 }
