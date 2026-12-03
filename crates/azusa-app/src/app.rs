@@ -215,7 +215,9 @@ impl eframe::App for AzusaApp {
 				}
 				AuthState::LoggedIn(account) => match account.view {
 					View::AnimeList => account.anime_list_view(ui, &self.library),
-					View::NowPlaying => account.now_playing_view(ui),
+					View::NowPlaying => {
+						account.now_playing_view(ui, &self.config.playback.progress_update);
+					}
 				},
 				AuthState::Failed(err) => {
 					ui.colored_label(ui.visuals().error_fg_color, err.to_string());
@@ -406,8 +408,11 @@ impl Account {
 		}
 	}
 
-	fn now_playing_view(&mut self, ui: &mut egui::Ui) {
-		if let Some(change) = now_playing::show(ui, self.playing.as_ref(), self.playing_entry()) {
+	fn now_playing_view(&mut self, ui: &mut egui::Ui, progress_update: &ProgressUpdate) {
+		let auto_update = matches!(progress_update, ProgressUpdate::Auto(_));
+		if let Some(change) =
+			now_playing::show(ui, self.playing.as_ref(), self.playing_entry(), auto_update)
+		{
 			self.set_progress(change);
 		}
 	}

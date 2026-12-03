@@ -25,6 +25,14 @@ impl NowPlaying {
 
 		self.file.episode == progress + 1
 	}
+
+	pub fn is_last_watched(&self, progress: Option<i32>) -> bool {
+		let progress = progress
+			.and_then(|progress| u32::try_from(progress).ok())
+			.unwrap_or(0);
+
+		self.file.episode == progress
+	}
 }
 
 /// Monitors the video open in a player and sends its file name whenever it changes.

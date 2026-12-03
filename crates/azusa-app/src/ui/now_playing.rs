@@ -7,6 +7,7 @@ pub fn show(
 	ui: &mut egui::Ui,
 	playing: Option<&NowPlaying>,
 	entry: Option<&MediaList>,
+	auto_update: bool,
 ) -> Option<ProgressChange> {
 	if let Some(playing) = playing
 		&& let Some(entry) = entry
@@ -26,6 +27,21 @@ pub fn show(
 			"Last played"
 		};
 		ui.label(format!("{state}: Episode {}", playing.file.episode));
+
+		if playing.open
+			&& !playing.is_next_episode(entry.progress)
+			&& !playing.is_last_watched(entry.progress)
+		{
+			ui.label(
+				egui::RichText::new("Not the next episode!").color(ui.visuals().warn_fg_color),
+			);
+			if auto_update {
+				ui.label(
+					egui::RichText::new("Progress won't update automatically")
+						.color(ui.visuals().warn_fg_color),
+				);
+			}
+		}
 
 		let progress = u32::try_from(entry.progress.unwrap_or(0)).unwrap_or(0);
 		let total = entry
