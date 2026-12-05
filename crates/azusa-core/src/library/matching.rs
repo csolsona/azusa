@@ -307,7 +307,7 @@ mod tests {
 		let episode = |title: &str, number: u32| LocalEpisode {
 			path: PathBuf::new(),
 			parsed: ParsedFile {
-				title: title.to_string(),
+				title: title.to_owned(),
 				episode: number,
 			},
 		};

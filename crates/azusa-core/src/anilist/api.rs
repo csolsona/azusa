@@ -118,7 +118,7 @@ pub struct MediaCoverImage {
 	pub extra_large: Option<String>,
 }
 
-#[derive(cynic::QueryFragment)]
+#[derive(cynic::QueryFragment, Default)]
 #[cynic(graphql_type = "MediaTitle")]
 pub struct MediaTitle {
 	pub romaji: Option<String>,
