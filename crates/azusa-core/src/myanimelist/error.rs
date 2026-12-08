@@ -4,6 +4,8 @@ pub enum Error {
 	Bind(#[source] Box<dyn std::error::Error + Send + Sync>),
 	#[error("login timed out")]
 	Timeout,
+	#[error("MyAnimeList authorization failed: {0}")]
+	Authorization(String),
 	#[error("local server I/O failed: {0}")]
 	Io(#[from] std::io::Error),
 	#[error("MyAnimeList request failed: {0}")]

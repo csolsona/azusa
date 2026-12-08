@@ -94,7 +94,9 @@ impl LoginServer {
 	/// Blocks until the browser login finishes, then exchanges the code for credentials.
 	///
 	/// # Errors
-	/// [`Error::Timeout`] after 5 minutes without login, [`Error::Io`] if the local server fails,
+	/// [`Error::Timeout`] after 5 minutes without login,
+	/// [`Error::Io`] if the local server fails,
+	/// [`Error::Authorization`] if the user denies access,
 	/// [`Error::Http`] if `MyAnimeList` rejects the code.
 	pub fn wait_for_credentials(&self) -> Result<Credentials, Error> {
 		let code = self.wait_for_code()?;
@@ -104,19 +106,28 @@ impl LoginServer {
 	/// Blocks until the browser delivers the authorization code.
 	///
 	/// # Errors
-	/// [`Error::Timeout`] after 5 minutes without login, [`Error::Io`] if the local server fails.
+	/// [`Error::Timeout`] after 5 minutes without login,
+	/// [`Error::Io`] if the local server fails,
+	/// [`Error::Authorization`] if the user denies access.
 	fn wait_for_code(&self) -> Result<String, Error> {
 		loop {
 			let Some(request) = self.server.recv_timeout(Duration::from_secs(300))? else {
 				return Err(Error::Timeout);
 			};
 
-			if let Some(code) = code_from_path(request.url()) {
+			if let Some(code) = callback_param(request.url(), "code") {
 				// The code is already received; failing to show the confirmation page shouldn't fail the login.
 				let _ = request.respond(Response::from_string(
 					"Login complete, you can close this tab.",
 				));
 				return Ok(code);
+			}
+
+			if let Some(error) = callback_param(request.url(), "error") {
+				let _ = request.respond(Response::from_string(
+					"Login cancelled, you can close this tab.",
+				));
+				return Err(Error::Authorization(error));
 			}
 
 			request.respond(Response::from_string("Not found").with_status_code(404))?;
@@ -138,12 +149,12 @@ impl LoginServer {
 	}
 }
 
-// /callback?code=def502...
-fn code_from_path(path: &str) -> Option<String> {
+// /callback?code=def502... or /callback?&error=access_denied&message=...
+fn callback_param(path: &str, name: &str) -> Option<String> {
 	path.strip_prefix("/callback?")?
 		.split('&')
-		.find_map(|pair| pair.strip_prefix("code="))
-		.filter(|code| !code.is_empty())
+		.find_map(|pair| pair.strip_prefix(name)?.strip_prefix('='))
+		.filter(|value| !value.is_empty())
 		.map(str::to_owned)
 }
 
@@ -161,6 +172,48 @@ mod tests {
 	}
 
 	#[test]
+	fn parses_code_from_callback() {
+		assert_eq!(
+			callback_param("/callback?code=abc", "code").as_deref(),
+			Some("abc")
+		);
+	}
+
+	#[test]
+	fn parses_code_in_any_position() {
+		assert_eq!(
+			callback_param("/callback?state=xyz&code=abc", "code").as_deref(),
+			Some("abc")
+		);
+	}
+
+	#[test]
+	fn parses_error_from_denied_login() {
+		let path = "/callback?&error=access_denied&message=The+resource+owner+or+authorization+server+denied+the+request.&hint=The+user+denied+the+request";
+		assert_eq!(
+			callback_param(path, "error").as_deref(),
+			Some("access_denied")
+		);
+		assert!(callback_param(path, "code").is_none());
+	}
+
+	#[test]
+	fn rejects_missing_code() {
+		assert!(callback_param("/callback?state=xyz", "code").is_none());
+	}
+
+	#[test]
+	fn rejects_empty_code() {
+		assert!(callback_param("/callback?code=&state=xyz", "code").is_none());
+	}
+
+	#[test]
+	fn rejects_other_paths() {
+		assert!(callback_param("/callback", "code").is_none());
+		assert!(callback_param("/favicon.ico", "code").is_none());
+	}
+
+	#[test]
 	#[ignore = "manual: needs a browser login"]
 	fn manual_login() {
 		let server = LoginServer::bind().expect("port should be free");
@@ -172,34 +225,5 @@ mod tests {
 			.expect("keyring should be readable")
 			.expect("credentials should be stored");
 		assert_eq!(loaded.access_token, credentials.access_token);
-	}
-
-	#[test]
-	fn parses_code_from_callback() {
-		assert_eq!(code_from_path("/callback?code=abc").as_deref(), Some("abc"));
-	}
-
-	#[test]
-	fn parses_code_in_any_position() {
-		assert_eq!(
-			code_from_path("/callback?state=xyz&code=abc").as_deref(),
-			Some("abc")
-		);
-	}
-
-	#[test]
-	fn rejects_missing_code() {
-		assert!(code_from_path("/callback?state=xyz").is_none());
-	}
-
-	#[test]
-	fn rejects_empty_code() {
-		assert!(code_from_path("/callback?code=&state=xyz").is_none());
-	}
-
-	#[test]
-	fn rejects_other_paths() {
-		assert!(code_from_path("/callback").is_none());
-		assert!(code_from_path("/favicon.ico").is_none());
 	}
 }
