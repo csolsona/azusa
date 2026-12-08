@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 #[derive(Clone, Debug)]
 pub struct ListEntry {
 	pub anime: Anime,
@@ -17,6 +19,17 @@ pub enum EntryStatus {
 	Rewatching,
 }
 
+impl EntryStatus {
+	pub const ALL: [Self; 6] = [
+		Self::Watching,
+		Self::Completed,
+		Self::Paused,
+		Self::Dropped,
+		Self::Planning,
+		Self::Rewatching,
+	];
+}
+
 #[derive(Clone, Debug)]
 pub struct Anime {
 	pub anilist_id: AniListId,
@@ -29,7 +42,8 @@ pub struct Anime {
 	pub season_year: Option<u32>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
 pub struct AniListId(pub u32);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

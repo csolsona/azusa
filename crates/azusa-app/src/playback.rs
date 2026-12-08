@@ -18,19 +18,11 @@ pub struct NowPlaying {
 }
 
 impl NowPlaying {
-	pub fn is_next_episode(&self, progress: Option<i32>) -> bool {
-		let progress = progress
-			.and_then(|progress| u32::try_from(progress).ok())
-			.unwrap_or(0);
-
+	pub fn is_next_episode(&self, progress: u32) -> bool {
 		self.file.episode == progress + 1
 	}
 
-	pub fn is_last_watched(&self, progress: Option<i32>) -> bool {
-		let progress = progress
-			.and_then(|progress| u32::try_from(progress).ok())
-			.unwrap_or(0);
-
+	pub fn is_last_watched(&self, progress: u32) -> bool {
 		self.file.episode == progress
 	}
 }
@@ -58,19 +50,19 @@ pub fn spawn_monitor(ctx: &egui::Context) -> mpsc::Receiver<Option<String>> {
 
 pub fn watched_enough(
 	time_open: Duration,
-	episode_duration_minutes: Option<i32>,
+	episode_duration_minutes: Option<u32>,
 	required_percent: u8,
 ) -> bool {
-	let duration_seconds = episode_duration_minutes
-		.and_then(|minutes| u64::try_from(minutes).ok())
-		.unwrap_or(FALLBACK_EPISODE_DURATION_MINUTES)
-		* 60;
+	let duration_seconds =
+		episode_duration_minutes.map_or(FALLBACK_EPISODE_DURATION_MINUTES, u64::from) * 60;
 
 	(time_open.as_secs() * 100) >= (duration_seconds * u64::from(required_percent))
 }
 
 #[cfg(test)]
 mod tests {
+	use azusa_core::anime::AniListId;
+
 	use super::*;
 
 	#[test]
@@ -85,7 +77,6 @@ mod tests {
 			(Duration::from_mins(105), Some(100), 80, true),
 			(Duration::from_mins(2), None, 80, false),
 			(Duration::from_mins(24), None, 80, true),
-			(Duration::from_mins(24), Some(-4), 80, true),
 		];
 
 		for (time_open, episode_duration_minutes, required_percent, expected) in cases {
@@ -99,17 +90,12 @@ mod tests {
 
 	#[test]
 	fn only_the_next_episode_counts() {
-		let cases = [
-			(Some(4), 5, true),
-			(None, 1, true),
-			(Some(4), 7, false),
-			(Some(4), 3, false),
-		];
+		let cases = [(4, 5, true), (0, 1, true), (4, 7, false), (4, 3, false)];
 
 		for (progress, episode, expected) in cases {
 			let playing = NowPlaying {
 				file: MatchedFile {
-					media_id: 1,
+					anime_id: AniListId(1),
 					episode,
 				},
 				open: true,
@@ -119,7 +105,7 @@ mod tests {
 			assert_eq!(
 				playing.is_next_episode(progress),
 				expected,
-				"episode {episode} after {progress:?}"
+				"episode {episode} after {progress}"
 			);
 		}
 	}

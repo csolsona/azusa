@@ -1,12 +1,12 @@
-use azusa_core::anilist::MediaListStatus;
+use azusa_core::anime::EntryStatus;
 use eframe::egui;
 
-pub fn show(ui: &mut egui::Ui, selected: &mut MediaListStatus) {
+pub fn show(ui: &mut egui::Ui, selected: &mut EntryStatus) {
 	let row = ui.horizontal(|ui| {
 		ui.spacing_mut().item_spacing.x = 0.0;
 		let mut selected_rect = None;
 
-		for status in MediaListStatus::ALL {
+		for status in EntryStatus::ALL {
 			let is_selected = *selected == status;
 			let response = status_tab(ui, status_label(status), is_selected);
 
@@ -75,13 +75,13 @@ fn status_tab(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response 
 	response
 }
 
-fn status_label(status: MediaListStatus) -> &'static str {
+fn status_label(status: EntryStatus) -> &'static str {
 	match status {
-		MediaListStatus::Current => "Watching",
-		MediaListStatus::Completed => "Completed",
-		MediaListStatus::Paused => "Paused",
-		MediaListStatus::Dropped => "Dropped",
-		MediaListStatus::Planning => "Planning",
-		MediaListStatus::Repeating => "Rewatching",
+		EntryStatus::Watching => "Watching",
+		EntryStatus::Completed => "Completed",
+		EntryStatus::Paused => "Paused",
+		EntryStatus::Dropped => "Dropped",
+		EntryStatus::Planning => "Planning",
+		EntryStatus::Rewatching => "Rewatching",
 	}
 }

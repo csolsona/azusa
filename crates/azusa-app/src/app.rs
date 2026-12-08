@@ -5,7 +5,8 @@ use std::{
 };
 
 use azusa_core::{
-	anilist::{self, AccessToken, MediaList, MediaListGroup, MediaListStatus, Session},
+	anilist::{self, AccessToken, Session},
+	anime::{AniListId, EntryStatus, ListEntry},
 	library::{self, LocalEpisode, TitleAliases},
 };
 use eframe::egui;
@@ -13,7 +14,7 @@ use eframe::egui;
 use crate::{
 	config::{Config, ProgressUpdate},
 	playback::{self, NowPlaying, watched_enough},
-	sync::{ListSync, ProgressChange, SyncEvent, SyncFailure, fetch_lists},
+	sync::{ListSync, ProgressChange, SyncEvent, SyncFailure},
 	ui::{
 		anime_info, anime_list, now_playing,
 		settings::Settings,
@@ -70,7 +71,7 @@ impl AzusaApp {
 			&& let Ok(result) = rx.try_recv()
 		{
 			self.auth = match result {
-				Ok((session, lists)) => AuthState::LoggedIn(Account::new(ctx, session, lists)),
+				Ok((session, entries)) => AuthState::LoggedIn(Account::new(ctx, session, entries)),
 				Err(err) => AuthState::Failed(err),
 			};
 		}
@@ -90,11 +91,11 @@ impl AzusaApp {
 			self.set_status(status);
 		}
 
-		if let AuthState::LoggedIn(Account { lists, .. }) = &self.auth
+		if let AuthState::LoggedIn(Account { entries, .. }) = &self.auth
 			&& let LibraryState::Scanned(episodes) = &mut self.library
 		{
 			let episodes = std::mem::take(episodes);
-			let matched = library::match_library(lists, &self.config.library.aliases, episodes);
+			let matched = library::match_library(entries, &self.config.library.aliases, episodes);
 
 			let total_episodes: usize = matched.values().map(Vec::len).sum();
 			let total_anime: usize = matched.len();
@@ -134,9 +135,9 @@ impl AzusaApp {
 			let _ = tx.send(get_token().and_then(Session::start).and_then(|session| {
 				anilist::save_token(&session.token)?;
 
-				let lists = fetch_lists(&session)?;
+				let entries = session.anime_lists()?;
 
-				Ok((session, lists))
+				Ok((session, entries))
 			}));
 			thread_ctx.request_repaint();
 		});
@@ -233,13 +234,13 @@ impl eframe::App for AzusaApp {
 						account.now_playing_view(ui, &self.config.playback.progress_update);
 					}
 					View::AnimeInfo(page) => {
-						let media_id = page.media_id;
-						let entry = find_entry(&account.lists, media_id);
+						let anime_id = page.anime_id;
+						let entry = find_entry(&account.entries, anime_id);
 
 						match anime_info::show(ui, page, entry, &self.config.library.aliases) {
 							Some(anime_info::Action::Back) => account.view = View::AnimeList,
 							Some(anime_info::Action::AddAlias(title)) => {
-								self.config.library.aliases.insert(title, media_id);
+								self.config.library.aliases.insert(title, anime_id);
 								aliases_changed = true;
 							}
 							Some(anime_info::Action::RemoveAlias(title)) => {
@@ -274,7 +275,7 @@ impl eframe::App for AzusaApp {
 enum AuthState {
 	#[default]
 	LoggedOut,
-	Waiting(mpsc::Receiver<Result<(Session, Vec<MediaListGroup>), anilist::Error>>),
+	Waiting(mpsc::Receiver<Result<(Session, Vec<ListEntry>), anilist::Error>>),
 	LoggedIn(Account),
 	Failed(anilist::Error),
 }
@@ -284,29 +285,29 @@ enum LibraryState {
 	#[default]
 	NotScanned,
 	Scanned(Vec<LocalEpisode>),
-	Matched(HashMap<i32, Vec<LocalEpisode>>),
+	Matched(HashMap<AniListId, Vec<LocalEpisode>>),
 }
 
 struct Account {
 	session: Arc<Session>,
-	lists: Vec<MediaListGroup>,
+	entries: Vec<ListEntry>,
 	view: View,
-	selected_status: MediaListStatus,
+	selected_status: EntryStatus,
 	sync: ListSync,
 	playback: mpsc::Receiver<Option<String>>,
 	playing: Option<NowPlaying>,
 }
 
 impl Account {
-	fn new(ctx: &egui::Context, session: Session, lists: Vec<MediaListGroup>) -> Self {
+	fn new(ctx: &egui::Context, session: Session, entries: Vec<ListEntry>) -> Self {
 		let session = Arc::new(session);
 		let sync = ListSync::spawn(ctx, Arc::clone(&session));
 
 		Self {
 			session,
-			lists,
+			entries,
 			view: View::AnimeList,
-			selected_status: MediaListStatus::Current,
+			selected_status: EntryStatus::Watching,
 			sync,
 			playback: playback::spawn_monitor(ctx),
 			playing: None,
@@ -321,14 +322,10 @@ impl Account {
 		let status = match self.sync.poll() {
 			Some(SyncEvent::ProgressSaved(change)) => {
 				let title = self
-					.lists
+					.entries
 					.iter()
-					.flat_map(|group| group.entries.iter())
-					.find(|entry| entry.id == change.entry_id)
-					.and_then(|entry| entry.media.as_ref())
-					.and_then(|media| media.title.as_ref())
-					.and_then(|title| title.romaji.as_deref())
-					.unwrap_or("Unknown title")
+					.find(|entry| entry.anime.anilist_id == change.anime_id)
+					.map_or("Unknown title", |entry| &entry.anime.title.romaji)
 					.to_owned();
 
 				Some(Status::ProgressUpdated {
@@ -336,14 +333,14 @@ impl Account {
 					progress: change.progress,
 				})
 			}
-			Some(SyncEvent::ProgressFailed(SyncFailure { error, lists })) => {
-				if let Some(lists) = lists {
-					self.lists = lists;
+			Some(SyncEvent::ProgressFailed(SyncFailure { error, entries })) => {
+				if let Some(entries) = entries {
+					self.entries = entries;
 				}
 				Some(Status::Error(format!("Progress update failed: {error}")))
 			}
-			Some(SyncEvent::Reloaded(Ok(lists))) => {
-				self.lists = lists;
+			Some(SyncEvent::Reloaded(Ok(entries))) => {
+				self.entries = entries;
 				Some(Status::Synced)
 			}
 			Some(SyncEvent::Reloaded(Err(error))) => {
@@ -360,7 +357,7 @@ impl Account {
 				self.set_progress(change);
 			}
 
-			match file_name.and_then(|name| library::match_file(&self.lists, aliases, &name)) {
+			match file_name.and_then(|name| library::match_file(&self.entries, aliases, &name)) {
 				Some(file) => {
 					self.playing = Some(NowPlaying {
 						file,
@@ -382,30 +379,27 @@ impl Account {
 	}
 
 	fn set_progress(&mut self, change: ProgressChange) {
-		let Ok(progress) = i32::try_from(change.progress) else {
-			return;
-		};
 		if let Some(entry) = self
-			.lists
+			.entries
 			.iter_mut()
-			.flat_map(|group| group.entries.iter_mut())
-			.find(|entry| entry.id == change.entry_id)
+			.find(|entry| entry.anime.anilist_id == change.anime_id)
 		{
-			entry.progress = Some(progress);
+			entry.progress = change.progress;
 		}
+
 		self.sync.send(change);
 	}
 
-	fn playing_entry(&self) -> Option<&MediaList> {
+	fn playing_entry(&self) -> Option<&ListEntry> {
 		let playing = self.playing.as_ref()?;
-		find_entry(&self.lists, playing.file.media_id)
+		find_entry(&self.entries, playing.file.anime_id)
 	}
 
 	fn finished_episode(&self, required_percent: u8) -> Option<ProgressChange> {
 		let playing = self.playing.as_ref().filter(|playing| playing.open)?;
 		let entry = self.playing_entry()?;
 
-		let episode_duration_minutes = entry.media.as_ref().and_then(|media| media.duration);
+		let episode_duration_minutes = entry.anime.duration;
 
 		let should_update = playing.is_next_episode(entry.progress)
 			&& watched_enough(
@@ -415,7 +409,7 @@ impl Account {
 			);
 
 		should_update.then_some(ProgressChange {
-			entry_id: entry.id,
+			anime_id: entry.anime.anilist_id,
 			progress: playing.file.episode,
 		})
 	}
@@ -426,7 +420,7 @@ impl Account {
 			_ => None,
 		};
 
-		match anime_list::show(ui, &self.lists, &mut self.selected_status, matched) {
+		match anime_list::show(ui, &self.entries, &mut self.selected_status, matched) {
 			Some(anime_list::Action::SetProgress(change)) => {
 				self.set_progress(change);
 			}
@@ -447,14 +441,8 @@ impl Account {
 	}
 }
 
-fn find_entry(lists: &[MediaListGroup], media_id: i32) -> Option<&MediaList> {
-	lists
+fn find_entry(entries: &[ListEntry], anime_id: AniListId) -> Option<&ListEntry> {
+	entries
 		.iter()
-		.flat_map(|group| group.entries.iter())
-		.find(|entry| {
-			entry
-				.media
-				.as_ref()
-				.is_some_and(|media| media.id == media_id)
-		})
+		.find(|entry| entry.anime.anilist_id == anime_id)
 }

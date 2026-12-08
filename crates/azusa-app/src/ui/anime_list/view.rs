@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use azusa_core::{
-	anilist::{MediaListGroup, MediaListStatus},
+	anime::{AniListId, EntryStatus, ListEntry},
 	library::LocalEpisode,
 };
 use eframe::egui;
@@ -10,17 +10,17 @@ use super::{Action, status_tabs, table};
 
 pub fn show(
 	ui: &mut egui::Ui,
-	lists: &[MediaListGroup],
-	selected: &mut MediaListStatus,
-	matched: Option<&HashMap<i32, Vec<LocalEpisode>>>,
+	entries: &[ListEntry],
+	selected_status: &mut EntryStatus,
+	matched: Option<&HashMap<AniListId, Vec<LocalEpisode>>>,
 ) -> Option<Action> {
-	status_tabs::show(ui, selected);
+	status_tabs::show(ui, selected_status);
 
-	let Some(group) = lists.iter().find(|group| group.status == Some(*selected)) else {
-		ui.label("No lists");
-		return None;
-	};
+	let tab_entries: Vec<&ListEntry> = entries
+		.iter()
+		.filter(|entry| entry.status == *selected_status)
+		.collect();
 
 	ui.style_mut().interaction.selectable_labels = false;
-	table::show(ui, group, matched)
+	table::show(ui, &tab_entries, matched)
 }

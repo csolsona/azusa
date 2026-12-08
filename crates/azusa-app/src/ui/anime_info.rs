@@ -1,4 +1,7 @@
-use azusa_core::{anilist::MediaList, library::TitleAliases};
+use azusa_core::{
+	anime::{AniListId, ListEntry},
+	library::TitleAliases,
+};
 use eframe::egui;
 
 use super::selectable_list;
@@ -8,15 +11,15 @@ const NOT_FOUND: &str = "Couldn't find this anime in your lists";
 /// State of an open anime info view.
 #[derive(PartialEq)]
 pub struct Page {
-	pub media_id: i32,
+	pub anime_id: AniListId,
 	selected: Option<usize>,
 	new_alias: String,
 }
 
 impl Page {
-	pub fn new(media_id: i32) -> Self {
+	pub fn new(anime_id: AniListId) -> Self {
 		Self {
-			media_id,
+			anime_id,
 			selected: None,
 			new_alias: String::new(),
 		}
@@ -32,7 +35,7 @@ pub enum Action {
 pub fn show(
 	ui: &mut egui::Ui,
 	page: &mut Page,
-	entry: Option<&MediaList>,
+	entry: Option<&ListEntry>,
 	aliases: &TitleAliases,
 ) -> Option<Action> {
 	if ui.button("← Back").clicked() {
@@ -43,19 +46,11 @@ pub fn show(
 		ui.label(NOT_FOUND);
 		return None;
 	};
-	let Some(media) = entry.media.as_ref() else {
-		ui.label(NOT_FOUND);
-		return None;
-	};
 
-	let title = media
-		.title
-		.as_ref()
-		.and_then(|title| title.romaji.as_deref())
-		.unwrap_or("Unknown title");
+	let title = &entry.anime.title.romaji;
 	ui.heading(title);
 
-	let alias_titles = alias_titles(aliases, media.id);
+	let alias_titles = alias_titles(aliases, entry.anime.anilist_id);
 
 	ui.strong("Alternative titles");
 	selectable_list::show(ui, alias_titles.iter().copied(), &mut page.selected);
@@ -65,10 +60,10 @@ pub fn show(
 }
 
 /// Sorted titles aliased to an anime.
-fn alias_titles(aliases: &TitleAliases, media_id: i32) -> Vec<&str> {
+fn alias_titles(aliases: &TitleAliases, anime_id: AniListId) -> Vec<&str> {
 	let mut titles: Vec<&str> = aliases
 		.iter()
-		.filter(|&(_, &id)| id == media_id)
+		.filter(|&(_, &id)| id == anime_id)
 		.map(|(title, _)| title.as_str())
 		.collect();
 	titles.sort_unstable();

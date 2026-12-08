@@ -3,7 +3,10 @@
 use cynic::{MutationBuilder, QueryBuilder};
 
 use super::schema;
-use crate::anilist::{AccessToken, Error};
+use crate::{
+	anilist::{AccessToken, Error, convert::list_entries},
+	anime::{AniListId, ListEntry},
+};
 
 const API_URL: &str = "https://graphql.anilist.co";
 
@@ -101,17 +104,6 @@ pub enum MediaListStatus {
 	Repeating,
 }
 
-impl MediaListStatus {
-	pub const ALL: [Self; 6] = [
-		Self::Current,
-		Self::Completed,
-		Self::Paused,
-		Self::Dropped,
-		Self::Planning,
-		Self::Repeating,
-	];
-}
-
 #[derive(cynic::QueryFragment)]
 #[cynic(graphql_type = "MediaCoverImage")]
 pub struct MediaCoverImage {
@@ -137,14 +129,14 @@ pub enum MediaSeason {
 #[derive(cynic::QueryFragment)]
 #[cynic(graphql_type = "Mutation", variables = "SaveProgressArguments")]
 struct SaveProgressMutation {
-	#[arguments(id: $id, progress: $progress)]
+	#[arguments(mediaId: $media_id, progress: $progress)]
 	#[cynic(rename = "SaveMediaListEntry")]
 	save_media_list_entry: Option<SavedProgress>,
 }
 
 #[derive(cynic::QueryVariables)]
 struct SaveProgressArguments {
-	id: i32,
+	media_id: i32,
 	progress: i32,
 }
 
@@ -175,20 +167,20 @@ impl Session {
 		Ok(Self { token, viewer })
 	}
 
-	/// Fetches the viewer's anime lists, one group per status or custom list.
+	/// Fetches the viewer's anime list, skipping custom lists and invalid entries.
 	///
 	/// # Errors
 	/// [`Error::Http`] if the request fails.
 	/// [`Error::GraphQl`] if `AniList` rejects it, for example an expired token.
 	/// [`Error::MissingData`] if the response has no lists.
-	pub fn anime_lists(&self) -> Result<Vec<MediaListGroup>, Error> {
+	pub fn anime_lists(&self) -> Result<Vec<ListEntry>, Error> {
 		let operation = MediaListCollectionQuery::build(MediaListCollectionArguments {
 			user_id: self.viewer.id,
 		});
 
 		send(&self.token, operation)?
 			.media_list_collection
-			.map(|collection| collection.lists)
+			.map(|collection| list_entries(collection.lists))
 			.ok_or(Error::MissingData)
 	}
 
@@ -198,10 +190,10 @@ impl Session {
 	/// [`Error::Http`] if the request fails.
 	/// [`Error::GraphQl`] if `AniList` rejects it, for example an expired token.
 	/// [`Error::MissingData`] if the response has no entry.
-	pub fn update_progress(&self, entry_id: i32, progress: i32) -> Result<i32, Error> {
+	pub fn update_progress(&self, anime_id: AniListId, progress: u32) -> Result<i32, Error> {
 		let operation = SaveProgressMutation::build(SaveProgressArguments {
-			id: entry_id,
-			progress,
+			media_id: anime_id.0.cast_signed(),
+			progress: progress.cast_signed(),
 		});
 
 		send(&self.token, operation)?

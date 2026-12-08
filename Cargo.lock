@@ -543,6 +543,7 @@ dependencies = [
  "cynic-codegen",
  "keyring",
  "log",
+ "serde",
  "tempfile",
  "thiserror 2.0.21",
  "tiny_http",

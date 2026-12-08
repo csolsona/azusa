@@ -1,4 +1,4 @@
-use azusa_core::anilist::MediaList;
+use azusa_core::anime::ListEntry;
 use eframe::egui;
 
 use crate::{playback::NowPlaying, sync::ProgressChange};
@@ -8,18 +8,13 @@ const PROGRESS_BUTTON_SIZE: egui::Vec2 = egui::vec2(25.0, 25.0);
 pub fn show(
 	ui: &mut egui::Ui,
 	playing: Option<&NowPlaying>,
-	entry: Option<&MediaList>,
+	entry: Option<&ListEntry>,
 	auto_update: bool,
 ) -> Option<ProgressChange> {
 	if let Some(playing) = playing
 		&& let Some(entry) = entry
 	{
-		let title = entry
-			.media
-			.as_ref()
-			.and_then(|media| media.title.as_ref())
-			.and_then(|title| title.romaji.as_deref())
-			.unwrap_or("Unknown title");
+		let title = &entry.anime.title.romaji;
 
 		ui.heading(title);
 
@@ -30,8 +25,10 @@ pub fn show(
 		};
 		ui.label(format!("{state}: Episode {}", playing.file.episode));
 
-		let out_of_order =
-			!playing.is_next_episode(entry.progress) && !playing.is_last_watched(entry.progress);
+		let progress = entry.progress;
+		let total = entry.anime.episodes;
+
+		let out_of_order = !playing.is_next_episode(progress) && !playing.is_last_watched(progress);
 
 		if playing.open && out_of_order {
 			ui.label(
@@ -45,19 +42,12 @@ pub fn show(
 			}
 		}
 
-		let progress = u32::try_from(entry.progress.unwrap_or(0)).unwrap_or(0);
-		let total = entry
-			.media
-			.as_ref()
-			.and_then(|media| media.episodes)
-			.and_then(|total| u32::try_from(total).ok())
-			.filter(|&total| total > 0);
-		let entry_id = entry.id;
+		let anime_id = entry.anime.anilist_id;
 		let mut change = None;
 
 		let plus_border = if playing.open && out_of_order {
 			Some(ui.visuals().warn_fg_color)
-		} else if playing.is_last_watched(entry.progress) {
+		} else if playing.is_last_watched(progress) {
 			Some(egui::Color32::from_rgb(96, 198, 83))
 		} else {
 			None
@@ -74,7 +64,7 @@ pub fn show(
 			);
 			if minus.clicked() {
 				change = Some(ProgressChange {
-					entry_id,
+					anime_id,
 					progress: progress - 1,
 				});
 			}
@@ -100,7 +90,7 @@ pub fn show(
 			}
 			if plus.clicked() {
 				change = Some(ProgressChange {
-					entry_id,
+					anime_id,
 					progress: progress + 1,
 				});
 			}

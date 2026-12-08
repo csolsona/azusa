@@ -4,7 +4,9 @@ use crate::anime::{
 	AniListId, Anime, AnimeFormat, AnimeSeason, AnimeTitle, EntryStatus, ListEntry, MyAnimeListId,
 };
 
-use super::{Media, MediaFormat, MediaList, MediaListStatus, MediaSeason, MediaTitle};
+use super::{
+	Media, MediaFormat, MediaList, MediaListGroup, MediaListStatus, MediaSeason, MediaTitle,
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum InvalidEntry {
@@ -14,6 +16,20 @@ pub enum InvalidEntry {
 	MissingStatus,
 	#[error("invalid media id")]
 	InvalidId(#[from] TryFromIntError),
+}
+
+pub(super) fn list_entries(groups: Vec<MediaListGroup>) -> Vec<ListEntry> {
+	groups
+		.into_iter()
+		.filter(|group| group.is_custom_list != Some(true))
+		.flat_map(|group| group.entries)
+		.filter_map(|entry| {
+			let id = entry.id;
+			ListEntry::try_from(entry)
+				.inspect_err(|err| log::warn!("Skipped list entry {id}: {err}"))
+				.ok()
+		})
+		.collect()
 }
 
 impl TryFrom<MediaList> for ListEntry {

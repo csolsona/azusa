@@ -17,6 +17,7 @@ keyring.workspace = true
 anitomy-ng.workspace = true
 walkdir.workspace = true
 unicode-normalization.workspace = true
+serde.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use azusa_core::{
-	anilist::{Media, MediaFormat, MediaList, MediaListGroup, MediaSeason},
+	anime::{AniListId, AnimeFormat, AnimeSeason, ListEntry},
 	library::LocalEpisode,
 };
 use eframe::egui;
@@ -13,13 +13,13 @@ const EDGE_MARGIN: f32 = 8.0;
 
 pub enum Action {
 	SetProgress(ProgressChange),
-	OpenAnimeInfo(i32),
+	OpenAnimeInfo(AniListId),
 }
 
 pub fn show(
 	ui: &mut egui::Ui,
-	group: &MediaListGroup,
-	matched: Option<&HashMap<i32, Vec<LocalEpisode>>>,
+	entries: &[&ListEntry],
+	matched: Option<&HashMap<AniListId, Vec<LocalEpisode>>>,
 ) -> Option<Action> {
 	let mut action = None;
 
@@ -37,8 +37,8 @@ pub fn show(
 			.column(Column::exact(100.0))
 			.header(22.0, header_row)
 			.body(|body| {
-				body.rows(20.0, group.entries.len(), |row| {
-					let entry = &group.entries[row.index()];
+				body.rows(20.0, entries.len(), |row| {
+					let entry = entries[row.index()];
 					if let Some(row_action) = entry_row(row, entry, matched) {
 						action = Some(row_action);
 					}
@@ -83,40 +83,31 @@ fn header_row(mut header: TableRow<'_, '_>) {
 
 fn entry_row(
 	mut row: TableRow<'_, '_>,
-	entry: &MediaList,
-	matched: Option<&HashMap<i32, Vec<LocalEpisode>>>,
+	entry: &ListEntry,
+	matched: Option<&HashMap<AniListId, Vec<LocalEpisode>>>,
 ) -> Option<Action> {
 	let mut action = None;
 
-	let media = entry.media.as_ref();
-
-	let title = media
-		.and_then(|media| media.title.as_ref())
-		.and_then(|title| title.romaji.as_deref())
-		.unwrap_or("Unknown title");
-
-	let progress = u32::try_from(entry.progress.unwrap_or(0)).unwrap_or(0);
-
-	let total_episodes = media
-		.and_then(|media| media.episodes)
-		.and_then(|total| u32::try_from(total).ok())
-		.filter(|&total| total > 0);
+	let title = &entry.anime.title.romaji;
 
 	let score = entry
 		.score
 		.filter(|&score| score > 0.0)
 		.map_or_else(|| "-".to_owned(), |score| score.to_string());
 
-	let format = media
-		.and_then(|media| media.format)
+	let format = entry
+		.anime
+		.format
 		.map_or_else(|| "-", |format| format_label(format));
 
-	let season = media
-		.and_then(|media| media.season)
+	let season = entry
+		.anime
+		.season
 		.map_or_else(|| "?", |season| season_label(season));
 
-	let season_year = media
-		.and_then(|media| media.season_year)
+	let season_year = entry
+		.anime
+		.season_year
 		.map_or_else(|| "?".to_owned(), |season_year| season_year.to_string());
 
 	let updated_at = entry
@@ -124,7 +115,7 @@ fn entry_row(
 		.map_or_else(|| "?".to_owned(), updated_label);
 
 	let local_episodes: &[LocalEpisode] = matched
-		.and_then(|matched| matched.get(&media?.id))
+		.and_then(|matched| matched.get(&entry.anime.anilist_id))
 		.map(Vec::as_slice)
 		.unwrap_or_default();
 
@@ -136,8 +127,14 @@ fn entry_row(
 
 	// Progress
 	row.col(|ui| {
-		action = progress_cell(ui, entry.id, progress, total_episodes, local_episodes)
-			.map(Action::SetProgress);
+		action = progress_cell(
+			ui,
+			entry.anime.anilist_id,
+			entry.progress,
+			entry.anime.episodes,
+			local_episodes,
+		)
+		.map(Action::SetProgress);
 	});
 
 	// Score
@@ -169,12 +166,11 @@ fn entry_row(
 	});
 
 	if row.response().double_clicked() {
-		action = media.map(|media| Action::OpenAnimeInfo(media.id));
+		action = Some(Action::OpenAnimeInfo(entry.anime.anilist_id));
 	}
 
 	row.response().context_menu(|ui| {
-		if let Some(menu_action) = context_menu(ui, media, progress, total_episodes, local_episodes)
-		{
+		if let Some(menu_action) = context_menu(ui, entry, local_episodes) {
 			action = Some(menu_action);
 		}
 	});
@@ -185,30 +181,30 @@ fn entry_row(
 /// The row's right-click menu.
 fn context_menu(
 	ui: &mut egui::Ui,
-	media: Option<&Media>,
-	progress: u32,
-	total: Option<u32>,
-	episodes: &[LocalEpisode],
+	entry: &ListEntry,
+	local_episodes: &[LocalEpisode],
 ) -> Option<Action> {
 	let mut action = None;
 
 	if ui.button("Anime info").clicked() {
-		action = media.map(|media| Action::OpenAnimeInfo(media.id));
+		action = Some(Action::OpenAnimeInfo(entry.anime.anilist_id));
 		ui.close();
 	}
 
 	ui.separator();
 
-	let next = total
-		.is_none_or(|total| progress < total)
-		.then_some(progress + 1);
-	let last_watched = (progress > 0).then_some(progress);
+	let next = entry
+		.anime
+		.episodes
+		.is_none_or(|total| entry.progress < total)
+		.then_some(entry.progress + 1);
+	let last_watched = (entry.progress > 0).then_some(entry.progress);
 
 	if let Some(number) = next {
-		play_button(ui, "Play next episode", number, episodes);
+		play_button(ui, "Play next episode", number, local_episodes);
 	}
 	if let Some(number) = last_watched {
-		play_button(ui, "Play last episode", number, episodes);
+		play_button(ui, "Play last episode", number, local_episodes);
 	}
 
 	action
@@ -237,7 +233,7 @@ fn play_button(ui: &mut egui::Ui, label: &str, number: u32, episodes: &[LocalEpi
 
 fn progress_cell(
 	ui: &mut egui::Ui,
-	entry_id: i32,
+	anime_id: AniListId,
 	progress: u32,
 	total: Option<u32>,
 	episodes: &[LocalEpisode],
@@ -291,13 +287,13 @@ fn progress_cell(
 
 	if decrement.is_some_and(|button| button.clicked()) {
 		return Some(ProgressChange {
-			entry_id,
+			anime_id,
 			progress: progress - 1,
 		});
 	}
 	if increment.is_some_and(|button| button.clicked()) {
 		return Some(ProgressChange {
-			entry_id,
+			anime_id,
 			progress: progress + 1,
 		});
 	}
@@ -384,34 +380,34 @@ fn bar_button(ui: &mut egui::Ui, rect: egui::Rect, symbol: &str) -> egui::Respon
 	response
 }
 
-fn format_label(format: MediaFormat) -> &'static str {
+fn format_label(format: AnimeFormat) -> &'static str {
 	match format {
-		MediaFormat::Tv => "TV",
-		MediaFormat::TvShort => "TV Short",
-		MediaFormat::Movie => "Movie",
-		MediaFormat::Special => "Special",
-		MediaFormat::Ova => "OVA",
-		MediaFormat::Ona => "ONA",
-		MediaFormat::Music => "Music",
-		MediaFormat::Other => "?",
+		AnimeFormat::Tv => "TV",
+		AnimeFormat::TvShort => "TV Short",
+		AnimeFormat::Movie => "Movie",
+		AnimeFormat::Special => "Special",
+		AnimeFormat::Ova => "OVA",
+		AnimeFormat::Ona => "ONA",
+		AnimeFormat::Music => "Music",
+		AnimeFormat::Other => "?",
 	}
 }
 
-fn season_label(season: MediaSeason) -> &'static str {
+fn season_label(season: AnimeSeason) -> &'static str {
 	match season {
-		MediaSeason::Winter => "Winter",
-		MediaSeason::Spring => "Spring",
-		MediaSeason::Summer => "Summer",
-		MediaSeason::Fall => "Fall",
+		AnimeSeason::Winter => "Winter",
+		AnimeSeason::Spring => "Spring",
+		AnimeSeason::Summer => "Summer",
+		AnimeSeason::Fall => "Fall",
 	}
 }
 
-fn updated_label(updated_at: i32) -> String {
+fn updated_label(updated_at: i64) -> String {
 	const MINUTE: i64 = 60;
 	const HOUR: i64 = 60 * MINUTE;
 	const DAY: i64 = 24 * HOUR;
 
-	let Ok(timestamp) = jiff::Timestamp::from_second(i64::from(updated_at)) else {
+	let Ok(timestamp) = jiff::Timestamp::from_second(updated_at) else {
 		return "-".to_owned();
 	};
 	let seconds = jiff::Timestamp::now().duration_since(timestamp).as_secs();

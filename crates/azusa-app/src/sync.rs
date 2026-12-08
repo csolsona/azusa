@@ -1,6 +1,9 @@
 use std::sync::{Arc, mpsc};
 
-use azusa_core::anilist::{self, MediaListGroup, Session};
+use azusa_core::{
+	anilist::{self, Session},
+	anime::{AniListId, ListEntry},
+};
 use eframe::egui;
 
 /// Work queued for the sync thread.
@@ -13,24 +16,24 @@ enum Command {
 pub enum SyncEvent {
 	ProgressSaved(ProgressChange),
 	ProgressFailed(SyncFailure),
-	Reloaded(Result<Vec<MediaListGroup>, anilist::Error>),
+	Reloaded(Result<Vec<ListEntry>, anilist::Error>),
 }
 
 /// A new progress value for a list entry, to be saved on `AniList`.
 #[derive(Debug)]
 pub struct ProgressChange {
-	pub entry_id: i32,
+	pub anime_id: AniListId,
 	/// The total number of episodes watched
 	pub progress: u32,
 }
 
-/// A failed progress update. Also contains the lists reloaded after it if the reload worked.
+/// A failed progress update. Also contains the entries reloaded after it if the reload worked.
 pub struct SyncFailure {
 	pub error: anilist::Error,
-	pub lists: Option<Vec<MediaListGroup>>,
+	pub entries: Option<Vec<ListEntry>>,
 }
 
-/// Saves progress changes and reloads the lists in order from a background thread.
+/// Saves progress changes and reloads the entries in order from a background thread.
 pub struct ListSync {
 	tx: mpsc::Sender<Command>,
 	event_rx: mpsc::Receiver<SyncEvent>,
@@ -45,14 +48,11 @@ impl ListSync {
 			for command in &commands {
 				match command {
 					Command::Reload => {
-						let _ = event_tx.send(SyncEvent::Reloaded(fetch_lists(&session)));
+						let _ = event_tx.send(SyncEvent::Reloaded(session.anime_lists()));
 						ctx.request_repaint();
 					}
 					Command::Progress(change) => {
-						let Ok(progress) = i32::try_from(change.progress) else {
-							continue;
-						};
-						match session.update_progress(change.entry_id, progress) {
+						match session.update_progress(change.anime_id, change.progress) {
 							Ok(_) => {
 								let _ = event_tx.send(SyncEvent::ProgressSaved(change));
 								ctx.request_repaint();
@@ -60,11 +60,14 @@ impl ListSync {
 							Err(error) => {
 								// Drop pending changes so AniList history has no gaps.
 								commands.try_iter().for_each(drop);
-								let lists = fetch_lists(&session)
+								let entries = session
+									.anime_lists()
 									.inspect_err(|err| log::warn!("reloading lists failed: {err}"))
 									.ok();
-								let _ = event_tx
-									.send(SyncEvent::ProgressFailed(SyncFailure { error, lists }));
+								let _ = event_tx.send(SyncEvent::ProgressFailed(SyncFailure {
+									error,
+									entries,
+								}));
 								ctx.request_repaint();
 							}
 						}
@@ -86,28 +89,4 @@ impl ListSync {
 	pub fn poll(&self) -> Option<SyncEvent> {
 		self.event_rx.try_recv().ok()
 	}
-}
-
-/// Fetches the anime lists the app supports, with one group per status.
-pub fn fetch_lists(session: &Session) -> Result<Vec<MediaListGroup>, anilist::Error> {
-	let mut lists = session.anime_lists()?;
-	lists.retain(|group| group.is_custom_list != Some(true));
-
-	let mut merged: Vec<MediaListGroup> = Vec::new();
-	for group in lists {
-		if let Some(existing) = merged
-			.iter_mut()
-			.find(|existing| existing.status == group.status)
-		{
-			existing.entries.extend(group.entries);
-		} else {
-			merged.push(group);
-		}
-	}
-
-	for group in &mut merged {
-		group.entries.sort_by_key(|entry| entry.id);
-	}
-
-	Ok(merged)
 }
