@@ -2,7 +2,7 @@ use std::sync::{Arc, mpsc};
 
 use azusa_core::{
 	anilist::{self, Session},
-	anime::{AniListId, ListEntry, MyAnimeListId},
+	anime::{AniListId, EntryStatus, ListEntry, MyAnimeListId},
 	myanimelist::{self, Credentials},
 };
 use eframe::egui;
@@ -41,7 +41,7 @@ pub struct ListSync {
 }
 
 impl ListSync {
-	pub fn spawn(ctx: &egui::Context, session: Arc<Session>, mal: Option<Credentials>) -> Self {
+	pub fn spawn(ctx: &egui::Context, session: Arc<Session>, mut mal: Option<Credentials>) -> Self {
 		let (tx, commands) = mpsc::channel::<Command>();
 		let (event_tx, event_rx) = mpsc::channel();
 		let ctx = ctx.clone();
@@ -55,14 +55,8 @@ impl ListSync {
 					Command::Progress(change, mal_id) => {
 						match session.update_progress(change.anime_id, change.progress) {
 							Ok(status) => {
-								if let (Some(credentials), Some(mal_id)) = (&mal, mal_id)
-									&& let Err(err) = myanimelist::update_entry(
-										credentials,
-										mal_id,
-										change.progress,
-										status,
-									) {
-									log::warn!("MyAnimeList update failed: {err}");
+								if let (Some(credentials), Some(mal_id)) = (&mut mal, mal_id) {
+									update_mal(credentials, mal_id, change.progress, status);
 								}
 
 								let _ = event_tx.send(SyncEvent::ProgressSaved(change));
@@ -99,5 +93,30 @@ impl ListSync {
 
 	pub fn poll(&self) -> Option<SyncEvent> {
 		self.event_rx.try_recv().ok()
+	}
+}
+
+/// Mirrors a saved progress change to `MyAnimeList`, refreshing the token first if needed.
+fn update_mal(
+	credentials: &mut Credentials,
+	mal_id: MyAnimeListId,
+	progress: u32,
+	status: EntryStatus,
+) {
+	if credentials.expires_soon() {
+		match credentials.refresh() {
+			Ok(refreshed) => {
+				*credentials = refreshed;
+				if let Err(err) = myanimelist::save_credentials(credentials) {
+					log::warn!("saving MyAnimeList credentials failed: {err}");
+				}
+			}
+			// The current token may still be valid; the update below will tell.
+			Err(err) => log::warn!("refreshing MyAnimeList token failed: {err}"),
+		}
+	}
+
+	if let Err(err) = myanimelist::update_entry(credentials, mal_id, progress, status) {
+		log::warn!("MyAnimeList update failed: {err}");
 	}
 }

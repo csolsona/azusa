@@ -10,6 +10,9 @@ use crate::myanimelist::Error;
 
 const CLIENT_ID: &str = "03981e394259bd98946638ef47a68e2d";
 
+/// Refresh this long before expiry (the refresh token lives about as long as the access token for whatever reason).
+const REFRESH_MARGIN_SECS: u64 = 7 * 24 * 60 * 60;
+
 /// PKCE verifier. With the `plain` method it doubles as the code challenge.
 struct CodeVerifier(String);
 
@@ -48,16 +51,33 @@ pub struct Credentials {
 
 impl From<TokenResponse> for Credentials {
 	fn from(response: TokenResponse) -> Self {
-		let now = SystemTime::now()
-			.duration_since(UNIX_EPOCH)
-			.expect("the system clock should be after 1970")
-			.as_secs();
-
 		Self {
 			access_token: response.access_token,
 			refresh_token: response.refresh_token,
-			expires_at: now + response.expires_in,
+			expires_at: unix_now() + response.expires_in,
 		}
+	}
+}
+
+impl Credentials {
+	/// Gets a new access token with the refresh token.
+	///
+	/// # Errors
+	/// [`Error::Http`] if the request fails or `MyAnimeList` rejects it,
+	/// for example when the refresh token has expired too.
+	pub fn refresh(&self) -> Result<Self, Error> {
+		request_token(&[
+			("client_id", CLIENT_ID),
+			("grant_type", "refresh_token"),
+			("refresh_token", self.refresh_token.as_str()),
+		])
+		.map(Self::from)
+	}
+
+	/// Whether the access token expires within [`REFRESH_MARGIN_SECS`] and should be refreshed.
+	#[must_use]
+	pub fn expires_soon(&self) -> bool {
+		unix_now() + REFRESH_MARGIN_SECS >= self.expires_at
 	}
 }
 
@@ -135,18 +155,23 @@ impl LoginServer {
 	}
 
 	fn exchange_code(&self, code: &str) -> Result<TokenResponse, Error> {
-		let response = ureq::post("https://myanimelist.net/v1/oauth2/token")
-			.send_form([
-				("client_id", CLIENT_ID),
-				("grant_type", "authorization_code"),
-				("code", code),
-				("code_verifier", self.verifier.0.as_str()),
-			])?
-			.body_mut()
-			.read_json()?;
-
-		Ok(response)
+		request_token(&[
+			("client_id", CLIENT_ID),
+			("grant_type", "authorization_code"),
+			("code", code),
+			("code_verifier", self.verifier.0.as_str()),
+		])
 	}
+}
+
+/// Posts a form to the token endpoint, for both the code exchange and a refresh.
+fn request_token(form: &[(&str, &str)]) -> Result<TokenResponse, Error> {
+	let response = ureq::post("https://myanimelist.net/v1/oauth2/token")
+		.send_form(form.iter().copied())?
+		.body_mut()
+		.read_json()?;
+
+	Ok(response)
 }
 
 // /callback?code=def502... or /callback?&error=access_denied&message=...
@@ -156,6 +181,13 @@ fn callback_param(path: &str, name: &str) -> Option<String> {
 		.find_map(|pair| pair.strip_prefix(name)?.strip_prefix('='))
 		.filter(|value| !value.is_empty())
 		.map(str::to_owned)
+}
+
+fn unix_now() -> u64 {
+	SystemTime::now()
+		.duration_since(UNIX_EPOCH)
+		.expect("the system clock should be after 1970")
+		.as_secs()
 }
 
 #[cfg(test)]
@@ -225,5 +257,17 @@ mod tests {
 			.expect("keyring should be readable")
 			.expect("credentials should be stored");
 		assert_eq!(loaded.access_token, credentials.access_token);
+	}
+
+	#[test]
+	#[ignore = "manual: needs stored credentials"]
+	fn manual_refresh() {
+		let credentials = load_credentials()
+			.expect("keyring should be readable")
+			.expect("run manual_login first");
+		let refreshed = credentials
+			.refresh()
+			.expect("MyAnimeList should refresh the token");
+		save_credentials(&refreshed).expect("keyring should accept the write");
 	}
 }
