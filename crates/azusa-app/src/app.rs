@@ -302,8 +302,8 @@ struct Account {
 impl Account {
 	fn new(ctx: &egui::Context, session: Session, entries: Vec<ListEntry>) -> Self {
 		let session = Arc::new(session);
-		let mal = myanimelist::load_credentials()
-			.inspect_err(|err| log::warn!("loading MyAnimeList credentials failed: {err}"))
+		let mal = myanimelist::load_session()
+			.inspect_err(|err| log::warn!("loading MyAnimeList session failed: {err}"))
 			.ok()
 			.flatten();
 

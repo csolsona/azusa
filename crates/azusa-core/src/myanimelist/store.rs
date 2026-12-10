@@ -1,26 +1,26 @@
 use keyring::Entry;
 
-use crate::myanimelist::{Credentials, Error};
+use crate::myanimelist::{Error, Session};
 
 const SERVICE: &str = "azusa";
 const USER: &str = "myanimelist";
 
-/// Stores the credentials in the system keyring.
+/// Stores the session in the system keyring.
 ///
 /// # Errors
 /// [`Error::Keyring`] if the keyring is unavailable or rejects the write.
-pub fn save_credentials(credentials: &Credentials) -> Result<(), Error> {
-	let json = serde_json::to_string(credentials)?;
+pub fn save_session(session: &Session) -> Result<(), Error> {
+	let json = serde_json::to_string(session)?;
 	entry()?.set_password(&json)?;
 	Ok(())
 }
 
-/// Loads the credentials stored in the system keyring.
+/// Loads the session stored in the system keyring.
 ///
 /// # Errors
 /// [`Error::Keyring`] if the keyring is unavailable or the read fails,
-/// [`Error::Json`] if the stored credentials can't be parsed.
-pub fn load_credentials() -> Result<Option<Credentials>, Error> {
+/// [`Error::Json`] if the stored session can't be parsed.
+pub fn load_session() -> Result<Option<Session>, Error> {
 	match entry()?.get_password() {
 		Ok(json) => Ok(Some(serde_json::from_str(&json)?)),
 		Err(keyring::Error::NoEntry) => Ok(None),
@@ -28,11 +28,11 @@ pub fn load_credentials() -> Result<Option<Credentials>, Error> {
 	}
 }
 
-/// Deletes the credentials stored in the system keyring.
+/// Deletes the session stored in the system keyring.
 ///
 /// # Errors
 /// [`Error::Keyring`] if the keyring is unavailable or rejects the deletion.
-pub fn delete_credentials() -> Result<(), Error> {
+pub fn delete_session() -> Result<(), Error> {
 	match entry()?.delete_credential() {
 		Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
 		Err(err) => Err(err.into()),

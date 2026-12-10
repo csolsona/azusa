@@ -192,7 +192,7 @@ fn unix_now() -> u64 {
 
 #[cfg(test)]
 mod tests {
-	use crate::myanimelist::{load_credentials, save_credentials};
+	use crate::myanimelist::{Session, load_session, save_session};
 
 	use super::*;
 
@@ -250,24 +250,30 @@ mod tests {
 	fn manual_login() {
 		let server = LoginServer::bind().expect("port should be free");
 		println!("{}", server.authorize_url());
-		let credentials = server.wait_for_credentials().expect("login should succeed");
 
-		save_credentials(&credentials).expect("keyring should accept the write");
-		let loaded = load_credentials()
+		let credentials = server.wait_for_credentials().expect("login should succeed");
+		let session = Session::start(credentials).expect("MyAnimeList should return the user");
+
+		save_session(&session).expect("keyring should accept the write");
+		let loaded = load_session()
 			.expect("keyring should be readable")
-			.expect("credentials should be stored");
-		assert_eq!(loaded.access_token, credentials.access_token);
+			.expect("session should be stored");
+
+		assert_eq!(loaded.user.name, session.user.name);
 	}
 
 	#[test]
 	#[ignore = "manual: needs stored credentials"]
 	fn manual_refresh() {
-		let credentials = load_credentials()
+		let mut session = load_session()
 			.expect("keyring should be readable")
 			.expect("run manual_login first");
-		let refreshed = credentials
+
+		session.credentials = session
+			.credentials
 			.refresh()
 			.expect("MyAnimeList should refresh the token");
-		save_credentials(&refreshed).expect("keyring should accept the write");
+
+		save_session(&session).expect("keyring should accept the write");
 	}
 }

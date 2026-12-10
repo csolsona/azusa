@@ -1,9 +1,9 @@
 use std::sync::{Arc, mpsc};
 
 use azusa_core::{
-	anilist::{self, Session},
+	anilist,
 	anime::{AniListId, EntryStatus, ListEntry, MyAnimeListId},
-	myanimelist::{self, Credentials},
+	myanimelist,
 };
 use eframe::egui;
 
@@ -41,7 +41,11 @@ pub struct ListSync {
 }
 
 impl ListSync {
-	pub fn spawn(ctx: &egui::Context, session: Arc<Session>, mut mal: Option<Credentials>) -> Self {
+	pub fn spawn(
+		ctx: &egui::Context,
+		session: Arc<anilist::Session>,
+		mut mal: Option<myanimelist::Session>,
+	) -> Self {
 		let (tx, commands) = mpsc::channel::<Command>();
 		let (event_tx, event_rx) = mpsc::channel();
 		let ctx = ctx.clone();
@@ -55,8 +59,8 @@ impl ListSync {
 					Command::Progress(change, mal_id) => {
 						match session.update_progress(change.anime_id, change.progress) {
 							Ok(status) => {
-								if let (Some(credentials), Some(mal_id)) = (&mut mal, mal_id) {
-									update_mal(credentials, mal_id, change.progress, status);
+								if let (Some(mal_session), Some(mal_id)) = (&mut mal, mal_id) {
+									update_mal(mal_session, mal_id, change.progress, status);
 								}
 
 								let _ = event_tx.send(SyncEvent::ProgressSaved(change));
@@ -98,17 +102,17 @@ impl ListSync {
 
 /// Mirrors a saved progress change to `MyAnimeList`, refreshing the token first if needed.
 fn update_mal(
-	credentials: &mut Credentials,
+	session: &mut myanimelist::Session,
 	mal_id: MyAnimeListId,
 	progress: u32,
 	status: EntryStatus,
 ) {
-	if credentials.expires_soon() {
-		match credentials.refresh() {
+	if session.credentials.expires_soon() {
+		match session.credentials.refresh() {
 			Ok(refreshed) => {
-				*credentials = refreshed;
-				if let Err(err) = myanimelist::save_credentials(credentials) {
-					log::warn!("saving MyAnimeList credentials failed: {err}");
+				session.credentials = refreshed;
+				if let Err(err) = myanimelist::save_session(session) {
+					log::warn!("saving MyAnimeList session failed: {err}");
 				}
 			}
 			// The current token may still be valid; the update below will tell.
@@ -116,7 +120,7 @@ fn update_mal(
 		}
 	}
 
-	if let Err(err) = myanimelist::update_entry(credentials, mal_id, progress, status) {
+	if let Err(err) = myanimelist::update_entry(&session.credentials, mal_id, progress, status) {
 		log::warn!("MyAnimeList update failed: {err}");
 	}
 }
