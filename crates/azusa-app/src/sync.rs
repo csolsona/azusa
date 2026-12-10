@@ -10,6 +10,7 @@ use eframe::egui;
 /// Work queued for the sync thread.
 enum Command {
 	Progress(ProgressChange, Option<MyAnimeListId>),
+	SetMal(Option<myanimelist::Session>),
 	Reload,
 }
 
@@ -26,6 +27,13 @@ pub struct ProgressChange {
 	pub anime_id: AniListId,
 	/// The total number of episodes watched
 	pub progress: u32,
+}
+
+/// What the UI shows about the `MyAnimeList` connection.
+pub struct MalAccount {
+	pub name: String,
+	/// Why the last check or update failed, if it did.
+	pub error: Option<String>,
 }
 
 /// A failed progress update. Also contains the entries reloaded after it if the reload worked.
@@ -52,6 +60,7 @@ impl ListSync {
 		std::thread::spawn(move || {
 			for command in &commands {
 				match command {
+					Command::SetMal(session) => mal = session,
 					Command::Reload => {
 						let _ = event_tx.send(SyncEvent::Reloaded(session.anime_lists()));
 						ctx.request_repaint();
@@ -89,6 +98,11 @@ impl ListSync {
 
 	pub fn send(&self, change: ProgressChange, mal_id: Option<MyAnimeListId>) {
 		let _ = self.tx.send(Command::Progress(change, mal_id));
+	}
+
+	/// Replaces the `MyAnimeList` session used for new updates; `None` stops mirroring.
+	pub fn set_mal(&self, session: Option<myanimelist::Session>) {
+		let _ = self.tx.send(Command::SetMal(session));
 	}
 
 	pub fn reload(&self) {

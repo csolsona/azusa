@@ -2,8 +2,16 @@ use eframe::egui;
 
 use crate::{
 	config::{AutoUpdateConfig, Config, LibraryConfig, PlaybackConfig, ProgressUpdate},
+	sync::MalAccount,
 	ui::{selectable_list, style},
 };
+
+/// What the user asked for in the settings window.
+pub enum Action {
+	FoldersChanged,
+	ConnectMal,
+	DisconnectMal,
+}
 
 #[derive(Default)]
 pub struct Settings {
@@ -25,11 +33,23 @@ enum SettingsView {
 }
 
 impl Settings {
-	/// Returns true if the library folders changed.
+	/// Opens the window on the accounts tab.
+	pub fn open_accounts(&mut self) {
+		self.view = SettingsView::Accounts;
+		self.open = true;
+	}
+
 	#[must_use]
-	pub fn show(&mut self, ui: &mut egui::Ui, config: &mut Config) -> bool {
+	pub fn show(
+		&mut self,
+		ui: &mut egui::Ui,
+		config: &mut Config,
+		anilist_name: Option<&str>,
+		mal: Option<&MalAccount>,
+		mal_connecting: bool,
+	) -> Option<Action> {
 		if !self.open {
-			return false;
+			return None;
 		}
 
 		ui.ctx().show_viewport_immediate(
@@ -39,7 +59,7 @@ impl Settings {
 				.with_inner_size([630.0, 700.0]),
 			|ui, _class| {
 				let mut close = ui.input(|i| i.viewport().close_requested());
-				let mut folders_changed = false;
+				let mut action = None;
 
 				let draft = self.draft.get_or_insert_with(|| config.clone());
 
@@ -63,7 +83,9 @@ impl Settings {
 							}
 
 							if ui.button("Save").clicked() {
-								folders_changed = draft.library != config.library;
+								if draft.library != config.library {
+									action = Some(Action::FoldersChanged);
+								}
 								*config = draft.clone();
 
 								close = true;
@@ -77,7 +99,11 @@ impl Settings {
 					.frame(frame)
 					.show(ui, |ui| match self.view {
 						SettingsView::Accounts => {
-							ui.heading("Accounts");
+							if let Some(clicked) =
+								accounts_page(ui, anilist_name, mal, mal_connecting)
+							{
+								action = Some(clicked);
+							}
 						}
 						SettingsView::Library => {
 							self.library_page.show(ui, &mut draft.library);
@@ -94,10 +120,61 @@ impl Settings {
 					self.open = false;
 				}
 
-				folders_changed
+				action
 			},
 		)
 	}
+}
+
+fn accounts_page(
+	ui: &mut egui::Ui,
+	anilist_name: Option<&str>,
+	mal: Option<&MalAccount>,
+	mal_connecting: bool,
+) -> Option<Action> {
+	ui.heading("Accounts");
+
+	let mut action = None;
+
+	egui::Grid::new("accounts")
+		.num_columns(3)
+		.spacing([24.0, 8.0])
+		.show(ui, |ui| {
+			ui.label("AniList");
+			ui.label(anilist_name.unwrap_or("Not connected"));
+			ui.end_row();
+
+			ui.label("MyAnimeList");
+			match mal {
+				Some(account) => {
+					ui.horizontal(|ui| {
+						ui.label(account.name.as_str());
+						if let Some(error) = &account.error {
+							ui.colored_label(ui.visuals().warn_fg_color, "⚠")
+								.on_hover_text(error);
+						}
+					});
+					if ui.button("Disconnect").clicked() {
+						action = Some(Action::DisconnectMal);
+					}
+				}
+				None if mal_connecting => {
+					ui.spinner();
+					ui.label("Waiting for the browser…");
+				}
+				None => {
+					ui.label("Not connected");
+					// MyAnimeList mirrors AniList, so it needs an AniList session first.
+					let connect = egui::Button::new("Connect");
+					if ui.add_enabled(anilist_name.is_some(), connect).clicked() {
+						action = Some(Action::ConnectMal);
+					}
+				}
+			}
+			ui.end_row();
+		});
+
+	action
 }
 
 #[derive(Default)]

@@ -15,10 +15,10 @@ use eframe::egui;
 use crate::{
 	config::{Config, ProgressUpdate},
 	playback::{self, NowPlaying, watched_enough},
-	sync::{ListSync, ProgressChange, SyncEvent, SyncFailure},
+	sync::{ListSync, MalAccount, ProgressChange, SyncEvent, SyncFailure},
 	ui::{
 		anime_info, anime_list, now_playing,
-		settings::Settings,
+		settings::{self, Settings},
 		sidebar::{self, View},
 		statusbar::{self, Status},
 		style, toolbar,
@@ -92,6 +92,12 @@ impl AzusaApp {
 			self.set_status(status);
 		}
 
+		if let AuthState::LoggedIn(account) = &mut self.auth
+			&& let Some(status) = account.poll_mal_login()
+		{
+			self.set_status(status);
+		}
+
 		if let AuthState::LoggedIn(Account { entries, .. }) = &self.auth
 			&& let LibraryState::Scanned(episodes) = &mut self.library
 		{
@@ -145,6 +151,42 @@ impl AzusaApp {
 		self.auth = AuthState::Waiting(rx);
 	}
 
+	/// Shows the settings window and handles its actions. Returns true if the library folders changed.
+	fn show_settings(&mut self, ui: &mut egui::Ui) -> bool {
+		let (anilist_name, mal, mal_connecting) = match &self.auth {
+			AuthState::LoggedIn(account) => (
+				Some(account.session.viewer.name.as_str()),
+				account.mal.as_ref(),
+				account.mal_login.is_some(),
+			),
+			_ => (None, None, false),
+		};
+
+		let action = self
+			.settings
+			.show(ui, &mut self.config, anilist_name, mal, mal_connecting);
+
+		let AuthState::LoggedIn(account) = &mut self.auth else {
+			return matches!(action, Some(settings::Action::FoldersChanged));
+		};
+
+		let result = match action {
+			Some(settings::Action::FoldersChanged) => return true,
+			Some(settings::Action::ConnectMal) => account
+				.connect_mal(ui.ctx())
+				.map_err(|err| format!("MyAnimeList login failed: {err}")),
+			Some(settings::Action::DisconnectMal) => account
+				.disconnect_mal()
+				.map_err(|err| format!("MyAnimeList disconnect failed: {err}")),
+			None => Ok(()),
+		};
+
+		if let Err(message) = result {
+			self.set_status(Status::Error(message));
+		}
+		false
+	}
+
 	/// Saves the config right away and rescans, so matches follow the new folders or aliases.
 	fn library_config_changed(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
 		if let Some(storage) = frame.storage_mut() {
@@ -185,7 +227,7 @@ impl eframe::App for AzusaApp {
 		self.poll(ui.ctx());
 
 		let action = if let AuthState::LoggedIn(account) = &mut self.auth {
-			let action = toolbar::show(ui, &account.session.viewer);
+			let action = toolbar::show(ui, &account.session.viewer, account.mal.as_ref());
 
 			statusbar::show(ui, self.status.as_ref());
 
@@ -205,6 +247,7 @@ impl eframe::App for AzusaApp {
 			}
 			Some(toolbar::Action::Scan) => self.start_scan(ui.ctx()),
 			Some(toolbar::Action::OpenSettings) => self.settings.open = true,
+			Some(toolbar::Action::ManageAccounts) => self.settings.open_accounts(),
 			None => {}
 		}
 
@@ -260,7 +303,7 @@ impl eframe::App for AzusaApp {
 				}
 			});
 
-		let folders_changed = self.settings.show(ui, &mut self.config);
+		let folders_changed = self.show_settings(ui);
 
 		if folders_changed || aliases_changed {
 			self.library_config_changed(ui.ctx(), frame);
@@ -295,6 +338,10 @@ struct Account {
 	view: View,
 	selected_status: EntryStatus,
 	sync: ListSync,
+	/// Shown in settings; the session itself lives in the sync thread.
+	mal: Option<MalAccount>,
+	/// Pending `MyAnimeList` browser login.
+	mal_login: Option<mpsc::Receiver<Result<myanimelist::Session, myanimelist::Error>>>,
 	playback: mpsc::Receiver<Option<String>>,
 	playing: Option<NowPlaying>,
 }
@@ -302,12 +349,16 @@ struct Account {
 impl Account {
 	fn new(ctx: &egui::Context, session: Session, entries: Vec<ListEntry>) -> Self {
 		let session = Arc::new(session);
-		let mal = myanimelist::load_session()
+		let mal_session = myanimelist::load_session()
 			.inspect_err(|err| log::warn!("loading MyAnimeList session failed: {err}"))
 			.ok()
 			.flatten();
+		let mal = mal_session.as_ref().map(|session| MalAccount {
+			name: session.user.name.clone(),
+			error: None,
+		});
 
-		let sync = ListSync::spawn(ctx, Arc::clone(&session), mal);
+		let sync = ListSync::spawn(ctx, Arc::clone(&session), mal_session);
 
 		Self {
 			session,
@@ -315,6 +366,8 @@ impl Account {
 			view: View::AnimeList,
 			selected_status: EntryStatus::Watching,
 			sync,
+			mal,
+			mal_login: None,
 			playback: playback::spawn_monitor(ctx),
 			playing: None,
 		}
@@ -382,6 +435,53 @@ impl Account {
 		}
 
 		status
+	}
+
+	/// Opens the browser login and finishes it in a background thread.
+	fn connect_mal(&mut self, ctx: &egui::Context) -> Result<(), myanimelist::Error> {
+		let server = myanimelist::LoginServer::bind()?;
+		ctx.open_url(egui::OpenUrl::new_tab(server.authorize_url()));
+
+		let (tx, rx) = mpsc::channel();
+		let thread_ctx = ctx.clone();
+		std::thread::spawn(move || {
+			let result = server
+				.wait_for_credentials()
+				.and_then(myanimelist::Session::start)
+				.and_then(|session| {
+					myanimelist::save_session(&session)?;
+					Ok(session)
+				});
+			let _ = tx.send(result);
+			thread_ctx.request_repaint();
+		});
+		self.mal_login = Some(rx);
+		Ok(())
+	}
+
+	/// Hands a finished login to the sync thread.
+	fn poll_mal_login(&mut self) -> Option<Status> {
+		let result = self.mal_login.as_ref()?.try_recv().ok()?;
+		self.mal_login = None;
+
+		match result {
+			Ok(session) => {
+				self.mal = Some(MalAccount {
+					name: session.user.name.clone(),
+					error: None,
+				});
+				self.sync.set_mal(Some(session));
+				None
+			}
+			Err(err) => Some(Status::Error(format!("MyAnimeList login failed: {err}"))),
+		}
+	}
+
+	fn disconnect_mal(&mut self) -> Result<(), myanimelist::Error> {
+		myanimelist::delete_session()?;
+		self.sync.set_mal(None);
+		self.mal = None;
+		Ok(())
 	}
 
 	fn set_progress(&mut self, change: ProgressChange) {

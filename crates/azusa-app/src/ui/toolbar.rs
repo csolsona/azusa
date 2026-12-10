@@ -1,15 +1,18 @@
 use azusa_core::anilist::Viewer;
 use eframe::egui;
 
+use crate::sync::MalAccount;
+
 use super::style;
 
 pub enum Action {
 	Sync,
 	Scan,
 	OpenSettings,
+	ManageAccounts,
 }
 
-pub fn show(ui: &mut egui::Ui, viewer: &Viewer) -> Option<Action> {
+pub fn show(ui: &mut egui::Ui, viewer: &Viewer, mal: Option<&MalAccount>) -> Option<Action> {
 	let mut action = None;
 
 	egui::Panel::top("toolbar")
@@ -40,8 +43,22 @@ pub fn show(ui: &mut egui::Ui, viewer: &Viewer) -> Option<Action> {
 						if ui.button(text).clicked() {
 							ui.open_url(egui::OpenUrl::new_tab(url));
 						}
+
+						if let Some(account) = mal {
+							let text = egui::RichText::new("MyAnimeList profile ↗")
+								.underline()
+								.color(ui.visuals().hyperlink_color);
+							let url = format!("https://myanimelist.net/profile/{}", account.name);
+
+							if ui.button(text).clicked() {
+								ui.open_url(egui::OpenUrl::new_tab(url));
+							}
+						}
+
 						ui.separator();
-						ui.add_enabled(false, egui::Button::new("Manage accounts"));
+						if ui.button("Manage accounts").clicked() {
+							action = Some(Action::ManageAccounts);
+						}
 					})
 				});
 			});
