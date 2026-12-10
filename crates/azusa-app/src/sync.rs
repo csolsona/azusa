@@ -2,13 +2,14 @@ use std::sync::{Arc, mpsc};
 
 use azusa_core::{
 	anilist::{self, Session},
-	anime::{AniListId, ListEntry},
+	anime::{AniListId, ListEntry, MyAnimeListId},
+	myanimelist::{self, Credentials},
 };
 use eframe::egui;
 
 /// Work queued for the sync thread.
 enum Command {
-	Progress(ProgressChange),
+	Progress(ProgressChange, Option<MyAnimeListId>),
 	Reload,
 }
 
@@ -40,7 +41,7 @@ pub struct ListSync {
 }
 
 impl ListSync {
-	pub fn spawn(ctx: &egui::Context, session: Arc<Session>) -> Self {
+	pub fn spawn(ctx: &egui::Context, session: Arc<Session>, mal: Option<Credentials>) -> Self {
 		let (tx, commands) = mpsc::channel::<Command>();
 		let (event_tx, event_rx) = mpsc::channel();
 		let ctx = ctx.clone();
@@ -51,9 +52,19 @@ impl ListSync {
 						let _ = event_tx.send(SyncEvent::Reloaded(session.anime_lists()));
 						ctx.request_repaint();
 					}
-					Command::Progress(change) => {
+					Command::Progress(change, mal_id) => {
 						match session.update_progress(change.anime_id, change.progress) {
-							Ok(_) => {
+							Ok(status) => {
+								if let (Some(credentials), Some(mal_id)) = (&mal, mal_id)
+									&& let Err(err) = myanimelist::update_entry(
+										credentials,
+										mal_id,
+										change.progress,
+										status,
+									) {
+									log::warn!("MyAnimeList update failed: {err}");
+								}
+
 								let _ = event_tx.send(SyncEvent::ProgressSaved(change));
 								ctx.request_repaint();
 							}
@@ -78,8 +89,8 @@ impl ListSync {
 		Self { tx, event_rx }
 	}
 
-	pub fn send(&self, change: ProgressChange) {
-		let _ = self.tx.send(Command::Progress(change));
+	pub fn send(&self, change: ProgressChange, mal_id: Option<MyAnimeListId>) {
+		let _ = self.tx.send(Command::Progress(change, mal_id));
 	}
 
 	pub fn reload(&self) {

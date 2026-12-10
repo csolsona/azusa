@@ -5,7 +5,7 @@ use cynic::{MutationBuilder, QueryBuilder};
 use super::schema;
 use crate::{
 	anilist::{AccessToken, Error, convert::list_entries},
-	anime::{AniListId, ListEntry},
+	anime::{AniListId, EntryStatus, ListEntry},
 };
 
 const API_URL: &str = "https://graphql.anilist.co";
@@ -131,7 +131,7 @@ pub enum MediaSeason {
 struct SaveProgressMutation {
 	#[arguments(mediaId: $media_id, progress: $progress)]
 	#[cynic(rename = "SaveMediaListEntry")]
-	save_media_list_entry: Option<SavedProgress>,
+	save_media_list_entry: Option<SavedEntry>,
 }
 
 #[derive(cynic::QueryVariables)]
@@ -142,8 +142,8 @@ struct SaveProgressArguments {
 
 #[derive(cynic::QueryFragment)]
 #[cynic(graphql_type = "MediaList")]
-struct SavedProgress {
-	progress: Option<i32>,
+struct SavedEntry {
+	status: Option<MediaListStatus>,
 }
 
 /// A logged-in `AniList` session: the token plus the user it belongs to.
@@ -184,13 +184,18 @@ impl Session {
 			.ok_or(Error::MissingData)
 	}
 
-	/// Sets the episode progress of a list entry and returns the progress `AniList` saved.
+	/// Sets the episode progress of a list entry. Returns the entry's status after the save,
+	/// which `AniList` may change (e.g. to Completed on the last episode).
 	///
 	/// # Errors
 	/// [`Error::Http`] if the request fails.
 	/// [`Error::GraphQl`] if `AniList` rejects it, for example an expired token.
-	/// [`Error::MissingData`] if the response has no entry.
-	pub fn update_progress(&self, anime_id: AniListId, progress: u32) -> Result<i32, Error> {
+	/// [`Error::MissingData`] if the response has no entry or status.
+	pub fn update_progress(
+		&self,
+		anime_id: AniListId,
+		progress: u32,
+	) -> Result<EntryStatus, Error> {
 		let operation = SaveProgressMutation::build(SaveProgressArguments {
 			media_id: anime_id.0.cast_signed(),
 			progress: progress.cast_signed(),
@@ -198,7 +203,8 @@ impl Session {
 
 		send(&self.token, operation)?
 			.save_media_list_entry
-			.and_then(|entry| entry.progress)
+			.and_then(|entry| entry.status)
+			.map(EntryStatus::from)
 			.ok_or(Error::MissingData)
 	}
 }

@@ -8,6 +8,7 @@ use azusa_core::{
 	anilist::{self, AccessToken, Session},
 	anime::{AniListId, EntryStatus, ListEntry},
 	library::{self, LocalEpisode, TitleAliases},
+	myanimelist,
 };
 use eframe::egui;
 
@@ -301,7 +302,12 @@ struct Account {
 impl Account {
 	fn new(ctx: &egui::Context, session: Session, entries: Vec<ListEntry>) -> Self {
 		let session = Arc::new(session);
-		let sync = ListSync::spawn(ctx, Arc::clone(&session));
+		let mal = myanimelist::load_credentials()
+			.inspect_err(|err| log::warn!("loading MyAnimeList credentials failed: {err}"))
+			.ok()
+			.flatten();
+
+		let sync = ListSync::spawn(ctx, Arc::clone(&session), mal);
 
 		Self {
 			session,
@@ -379,15 +385,17 @@ impl Account {
 	}
 
 	fn set_progress(&mut self, change: ProgressChange) {
-		if let Some(entry) = self
+		let Some(entry) = self
 			.entries
 			.iter_mut()
 			.find(|entry| entry.anime.anilist_id == change.anime_id)
-		{
-			entry.progress = change.progress;
-		}
+		else {
+			return;
+		};
 
-		self.sync.send(change);
+		entry.progress = change.progress;
+		let mal_id = entry.anime.mal_id;
+		self.sync.send(change, mal_id);
 	}
 
 	fn playing_entry(&self) -> Option<&ListEntry> {
