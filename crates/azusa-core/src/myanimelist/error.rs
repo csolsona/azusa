@@ -15,3 +15,11 @@ pub enum Error {
 	#[error("stored MyAnimeList credentials are invalid: {0}")]
 	Json(#[from] serde_json::Error),
 }
+
+impl Error {
+	/// Whether `MyAnimeList` rejected the credentials, so the user has to connect again.
+	#[must_use]
+	pub fn is_unauthorized(&self) -> bool {
+		matches!(self, Self::Http(ureq::Error::StatusCode(401)))
+	}
+}

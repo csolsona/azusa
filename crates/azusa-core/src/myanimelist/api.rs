@@ -29,6 +29,14 @@ impl Session {
 		let user = fetch_user(&credentials)?;
 		Ok(Self { credentials, user })
 	}
+
+	/// Checks that `MyAnimeList` still accepts the credentials.
+	///
+	/// # Errors
+	/// [`Error::Http`] if the request fails or `MyAnimeList` rejects the token.
+	pub fn verify(&self) -> Result<(), Error> {
+		fetch_user(&self.credentials).map(drop)
+	}
 }
 
 /// Sets the episodes watched and the status for an anime in the user's `MyAnimeList` list,

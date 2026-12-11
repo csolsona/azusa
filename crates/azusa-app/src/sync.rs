@@ -18,6 +18,8 @@ enum Command {
 pub enum SyncEvent {
 	ProgressSaved(ProgressChange),
 	ProgressFailed(SyncFailure),
+	/// The result of the last `MyAnimeList` update or check.
+	MalSynced(Result<(), myanimelist::Error>),
 	Reloaded(Result<Vec<ListEntry>, anilist::Error>),
 }
 
@@ -58,6 +60,12 @@ impl ListSync {
 		let (event_tx, event_rx) = mpsc::channel();
 		let ctx = ctx.clone();
 		std::thread::spawn(move || {
+			if let Some(mal_session) = &mut mal {
+				let result = check_mal(mal_session);
+				let _ = event_tx.send(SyncEvent::MalSynced(result));
+				ctx.request_repaint();
+			}
+
 			for command in &commands {
 				match command {
 					Command::SetMal(session) => mal = session,
@@ -68,12 +76,15 @@ impl ListSync {
 					Command::Progress(change, mal_id) => {
 						match session.update_progress(change.anime_id, change.progress) {
 							Ok(status) => {
-								if let (Some(mal_session), Some(mal_id)) = (&mut mal, mal_id) {
-									update_mal(mal_session, mal_id, change.progress, status);
-								}
-
+								let progress = change.progress;
 								let _ = event_tx.send(SyncEvent::ProgressSaved(change));
 								ctx.request_repaint();
+
+								if let (Some(mal_session), Some(mal_id)) = (&mut mal, mal_id) {
+									let result = update_mal(mal_session, mal_id, progress, status);
+									let _ = event_tx.send(SyncEvent::MalSynced(result));
+									ctx.request_repaint();
+								}
 							}
 							Err(error) => {
 								// Drop pending changes so AniList history has no gaps.
@@ -114,27 +125,38 @@ impl ListSync {
 	}
 }
 
+/// Refreshes the `MyAnimeList` token if it expires soon and stores the new one.
+fn refresh_if_needed(session: &mut myanimelist::Session) {
+	if !session.credentials.expires_soon() {
+		return;
+	}
+
+	match session.credentials.refresh() {
+		Ok(refreshed) => {
+			session.credentials = refreshed;
+			if let Err(err) = myanimelist::save_session(session) {
+				log::warn!("saving MyAnimeList session failed: {err}");
+			}
+		}
+		// The current token may still be valid. The next request will tell.
+		Err(err) => log::warn!("refreshing MyAnimeList token failed: {err}"),
+	}
+}
+
+/// Checks at startup that the `MyAnimeList` connection still works.
+fn check_mal(session: &mut myanimelist::Session) -> Result<(), myanimelist::Error> {
+	refresh_if_needed(session);
+	session.verify()
+}
+
 /// Mirrors a saved progress change to `MyAnimeList`, refreshing the token first if needed.
 fn update_mal(
 	session: &mut myanimelist::Session,
 	mal_id: MyAnimeListId,
 	progress: u32,
 	status: EntryStatus,
-) {
-	if session.credentials.expires_soon() {
-		match session.credentials.refresh() {
-			Ok(refreshed) => {
-				session.credentials = refreshed;
-				if let Err(err) = myanimelist::save_session(session) {
-					log::warn!("saving MyAnimeList session failed: {err}");
-				}
-			}
-			// The current token may still be valid; the update below will tell.
-			Err(err) => log::warn!("refreshing MyAnimeList token failed: {err}"),
-		}
-	}
+) -> Result<(), myanimelist::Error> {
+	refresh_if_needed(session);
 
-	if let Err(err) = myanimelist::update_entry(&session.credentials, mal_id, progress, status) {
-		log::warn!("MyAnimeList update failed: {err}");
-	}
+	myanimelist::update_entry(&session.credentials, mal_id, progress, status)
 }

@@ -398,6 +398,32 @@ impl Account {
 				}
 				Some(Status::Error(format!("Progress update failed: {error}")))
 			}
+			Some(SyncEvent::MalSynced(Ok(()))) => {
+				if let Some(mal) = &mut self.mal {
+					mal.error = None;
+				}
+				None
+			}
+			Some(SyncEvent::MalSynced(Err(error))) => {
+				let unauthorized = error.is_unauthorized();
+				let message = if unauthorized {
+					"MyAnimeList session expired".to_owned()
+				} else {
+					error.to_string()
+				};
+
+				if let Some(mal) = &mut self.mal {
+					mal.error = Some(message.clone());
+				}
+
+				let status = if unauthorized {
+					format!("{message}. Reconnect it in Settings → Accounts")
+				} else {
+					message
+				};
+
+				Some(Status::Error(status))
+			}
 			Some(SyncEvent::Reloaded(Ok(entries))) => {
 				self.entries = entries;
 				Some(Status::Synced)

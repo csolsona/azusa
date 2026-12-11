@@ -147,13 +147,7 @@ fn accounts_page(
 			ui.label("MyAnimeList");
 			match mal {
 				Some(account) => {
-					ui.horizontal(|ui| {
-						ui.label(account.name.as_str());
-						if let Some(error) = &account.error {
-							ui.colored_label(ui.visuals().warn_fg_color, "⚠")
-								.on_hover_text(error);
-						}
-					});
+					ui.label(account.name.as_str());
 					if ui.button("Disconnect").clicked() {
 						action = Some(Action::DisconnectMal);
 					}
@@ -173,6 +167,10 @@ fn accounts_page(
 			}
 			ui.end_row();
 		});
+
+	if let Some(error) = mal.and_then(|account| account.error.as_deref()) {
+		ui.colored_label(ui.visuals().warn_fg_color, format!("⚠ {error}"));
+	}
 
 	action
 }
