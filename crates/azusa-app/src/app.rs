@@ -89,6 +89,9 @@ impl AzusaApp {
 				&self.config.playback.progress_update,
 				&self.config.library.aliases,
 			) {
+			if matches!(status, Status::Synced) {
+				self.start_scan(ctx);
+			}
 			self.set_status(status);
 		}
 
