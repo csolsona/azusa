@@ -9,6 +9,7 @@ use crate::{
 /// What the user asked for in the settings window.
 pub enum Action {
 	FoldersChanged,
+	LogOutAniList,
 	ConnectMal,
 	DisconnectMal,
 }
@@ -141,7 +142,17 @@ fn accounts_page(
 		.spacing([24.0, 8.0])
 		.show(ui, |ui| {
 			ui.label("AniList");
-			ui.label(anilist_name.unwrap_or("Not connected"));
+			match anilist_name {
+				Some(name) => {
+					ui.label(name);
+					if ui.button("Log out").clicked() {
+						action = Some(Action::LogOutAniList);
+					}
+				}
+				None => {
+					ui.label("Not connected");
+				}
+			}
 			ui.end_row();
 
 			ui.label("MyAnimeList");
@@ -156,11 +167,13 @@ fn accounts_page(
 					ui.spinner();
 					ui.label("Waiting for the browser…");
 				}
+				None if anilist_name.is_none() => {
+					// MyAnimeList mirrors AniList, so it needs an AniList session first
+					ui.label("Log in to AniList first");
+				}
 				None => {
 					ui.label("Not connected");
-					// MyAnimeList mirrors AniList, so it needs an AniList session first.
-					let connect = egui::Button::new("Connect");
-					if ui.add_enabled(anilist_name.is_some(), connect).clicked() {
+					if ui.button("Connect").clicked() {
 						action = Some(Action::ConnectMal);
 					}
 				}

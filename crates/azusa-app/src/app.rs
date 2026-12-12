@@ -130,6 +130,15 @@ impl AzusaApp {
 		ctx.open_url(egui::OpenUrl::new_tab(anilist::authorize_url()));
 	}
 
+	/// Deletes the `AniList` session and goes back to the login screen.
+	fn log_out(&mut self, ctx: &egui::Context) -> Result<(), anilist::Error> {
+		anilist::delete_token()?;
+		self.auth = AuthState::LoggedOut;
+		// Rescan so a different account gets fresh matches
+		self.start_scan(ctx);
+		Ok(())
+	}
+
 	/// Fetches the session and lists in a background thread, using the token from `get_token`.
 	fn spawn_session(
 		&mut self,
@@ -172,6 +181,9 @@ impl AzusaApp {
 
 		let result = match action {
 			Some(settings::Action::FoldersChanged) => return true,
+			Some(settings::Action::LogOutAniList) => self
+				.log_out(ui.ctx())
+				.map_err(|err| format!("AniList log out failed: {err}")),
 			Some(settings::Action::ConnectMal) => account
 				.connect_mal(ui.ctx())
 				.map_err(|err| format!("MyAnimeList login failed: {err}")),
