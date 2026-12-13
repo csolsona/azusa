@@ -7,7 +7,7 @@ use azusa_core::{
 use eframe::egui;
 use egui_extras::{Column, TableBuilder, TableRow};
 
-use crate::sync::ProgressChange;
+use crate::{playback, sync::ProgressChange};
 
 const EDGE_MARGIN: f32 = 8.0;
 
@@ -224,9 +224,7 @@ fn play_button(ui: &mut egui::Ui, label: &str, number: u32, episodes: &[LocalEpi
 	if button.clicked()
 		&& let Some(episode) = episode
 	{
-		if let Err(err) = open::that_detached(&episode.path) {
-			log::warn!("could not open {}: {err}", episode.path.display());
-		}
+		playback::open_episode(episode);
 		ui.close();
 	}
 }

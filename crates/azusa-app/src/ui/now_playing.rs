@@ -1,7 +1,10 @@
-use azusa_core::anime::ListEntry;
+use azusa_core::{anime::ListEntry, library::LocalEpisode};
 use eframe::egui;
 
-use crate::{playback::NowPlaying, sync::ProgressChange};
+use crate::{
+	playback::{self, NowPlaying},
+	sync::ProgressChange,
+};
 
 const PROGRESS_BUTTON_SIZE: egui::Vec2 = egui::vec2(25.0, 25.0);
 
@@ -9,6 +12,7 @@ pub fn show(
 	ui: &mut egui::Ui,
 	playing: Option<&NowPlaying>,
 	entry: Option<&ListEntry>,
+	episodes: &[LocalEpisode],
 	auto_update: bool,
 ) -> Option<ProgressChange> {
 	if let Some(playing) = playing
@@ -95,6 +99,33 @@ pub fn show(
 				});
 			}
 		});
+
+		let next = playing.file.episode + 1;
+		if total.is_none_or(|total| next <= total) {
+			// Watching the episode the list expects: wait until its progress is saved
+			let waiting = playing.is_next_episode(progress);
+
+			let episode = episodes
+				.iter()
+				.find(|episode| episode.parsed.episode == next);
+
+			let button = ui
+				.add_enabled(
+					!waiting && episode.is_some(),
+					egui::Button::new(format!("Play next episode (#{next})")),
+				)
+				.on_disabled_hover_text(if waiting {
+					"Update the progress first"
+				} else {
+					"Not in your library"
+				});
+
+			if button.clicked()
+				&& let Some(episode) = episode
+			{
+				playback::open_episode(episode);
+			}
+		}
 
 		change
 	} else {

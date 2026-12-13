@@ -4,7 +4,7 @@ use std::{
 	time::{Duration, Instant},
 };
 
-use azusa_core::library::{self, MatchedFile};
+use azusa_core::library::{self, LocalEpisode, MatchedFile};
 use eframe::egui;
 
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
@@ -46,6 +46,13 @@ pub fn spawn_monitor(ctx: &egui::Context) -> mpsc::Receiver<Option<String>> {
 		}
 	});
 	rx
+}
+
+/// Opens the episode in the default video player.
+pub fn open_episode(episode: &LocalEpisode) {
+	if let Err(err) = open::that_detached(&episode.path) {
+		log::warn!("could not open {}: {err}", episode.path.display());
+	}
 }
 
 pub fn watched_enough(

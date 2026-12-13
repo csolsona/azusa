@@ -290,7 +290,11 @@ impl eframe::App for AzusaApp {
 				AuthState::LoggedIn(account) => match &mut account.view {
 					View::AnimeList => account.anime_list_view(ui, &self.library),
 					View::NowPlaying => {
-						account.now_playing_view(ui, &self.config.playback.progress_update);
+						account.now_playing_view(
+							ui,
+							&self.library,
+							&self.config.playback.progress_update,
+						);
 					}
 					View::AnimeInfo(page) => {
 						let anime_id = page.anime_id;
@@ -580,11 +584,28 @@ impl Account {
 		}
 	}
 
-	fn now_playing_view(&mut self, ui: &mut egui::Ui, progress_update: &ProgressUpdate) {
+	fn now_playing_view(
+		&mut self,
+		ui: &mut egui::Ui,
+		library: &LibraryState,
+		progress_update: &ProgressUpdate,
+	) {
+		let episodes = match (library, &self.playing) {
+			(LibraryState::Matched(matched), Some(playing)) => matched
+				.get(&playing.file.anime_id)
+				.map_or(&[][..], Vec::as_slice),
+			_ => &[],
+		};
+
 		let auto_update = matches!(progress_update, ProgressUpdate::Auto(_));
-		if let Some(change) =
-			now_playing::show(ui, self.playing.as_ref(), self.playing_entry(), auto_update)
-		{
+
+		if let Some(change) = now_playing::show(
+			ui,
+			self.playing.as_ref(),
+			self.playing_entry(),
+			episodes,
+			auto_update,
+		) {
 			self.set_progress(change);
 		}
 	}
