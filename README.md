@@ -1,6 +1,6 @@
 # Azusa
 
-An anime tracker for Linux, synced with AniList.
+An anime tracker for Linux, synced with AniList and, optionally, MyAnimeList.
 
 ## Build
 
