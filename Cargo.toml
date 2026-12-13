@@ -6,6 +6,7 @@ resolver = "3"
 version = "0.1.1"
 edition = "2024"
 license = "GPL-3.0-or-later"
+repository = "https://github.com/csolsona/azusa"
 
 [workspace.dependencies]
 azusa-core = { path = "crates/azusa-core" }

@@ -31,6 +31,7 @@ enum SettingsView {
 	#[default]
 	Library,
 	Playback,
+	About,
 }
 
 impl Settings {
@@ -72,6 +73,7 @@ impl Settings {
 						ui.selectable_value(&mut self.view, SettingsView::Accounts, "Accounts");
 						ui.selectable_value(&mut self.view, SettingsView::Library, "Library");
 						ui.selectable_value(&mut self.view, SettingsView::Playback, "Playback");
+						ui.selectable_value(&mut self.view, SettingsView::About, "About");
 					});
 
 				egui::Panel::bottom("settings_actions")
@@ -112,6 +114,7 @@ impl Settings {
 						SettingsView::Playback => {
 							self.playback_page.show(ui, &mut draft.playback);
 						}
+						SettingsView::About => about_page(ui),
 					});
 
 				if close {
@@ -279,4 +282,11 @@ impl PlaybackPage {
 			});
 		});
 	}
+}
+
+fn about_page(ui: &mut egui::Ui) {
+	ui.heading("Azusa");
+	ui.label(concat!("v", env!("CARGO_PKG_VERSION")));
+	ui.label(concat!("License: ", env!("CARGO_PKG_LICENSE")));
+	ui.hyperlink_to("Source code ↗", env!("CARGO_PKG_REPOSITORY"));
 }
