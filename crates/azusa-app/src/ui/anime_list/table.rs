@@ -416,8 +416,10 @@ fn updated_label(updated_at: i64) -> String {
 		s if s < DAY => ago(s / HOUR, "hour"),
 		s if s < 21 * DAY => ago(s / DAY, "day"),
 		_ => {
-			let date = timestamp.to_zoned(jiff::tz::TimeZone::system()).date();
-			if date.year() == jiff::Zoned::now().year() {
+			let date = timestamp
+				.to_zoned_datetime(jiff::tz::TimeZone::system())
+				.date();
+			if date.year() == jiff::ZonedDateTime::now().year() {
 				date.strftime("%B %-d").to_string()
 			} else {
 				date.to_string()
