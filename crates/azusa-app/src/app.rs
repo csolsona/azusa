@@ -129,8 +129,10 @@ impl AzusaApp {
 				return;
 			}
 		};
+
+		ctx.open_url(egui::OpenUrl::new_tab(server.authorize_url()));
+
 		self.spawn_session(ctx, move || server.wait_for_token());
-		ctx.open_url(egui::OpenUrl::new_tab(anilist::authorize_url()));
 	}
 
 	/// Deletes the `AniList` session and goes back to the login screen.
@@ -167,7 +169,7 @@ impl AzusaApp {
 	fn show_settings(&mut self, ui: &mut egui::Ui) -> bool {
 		let (anilist_name, mal, mal_connecting) = match &self.auth {
 			AuthState::LoggedIn(account) => (
-				Some(account.session.viewer.name.as_str()),
+				Some(account.session.user.name.as_str()),
 				account.mal.as_ref(),
 				account.mal_login.is_some(),
 			),
@@ -242,7 +244,7 @@ impl eframe::App for AzusaApp {
 		self.poll(ui.ctx());
 
 		let action = if let AuthState::LoggedIn(account) = &mut self.auth {
-			let action = toolbar::show(ui, &account.session.viewer, account.mal.as_ref());
+			let action = toolbar::show(ui, &account.session.user, account.mal.as_ref());
 
 			statusbar::show(ui, self.status.as_ref());
 

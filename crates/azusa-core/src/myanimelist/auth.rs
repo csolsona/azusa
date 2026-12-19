@@ -118,7 +118,7 @@ impl LoginServer {
 	/// [`Error::Io`] if the local server fails,
 	/// [`Error::Authorization`] if the user denies access,
 	/// [`Error::Http`] if `MyAnimeList` rejects the code.
-	pub fn wait_for_credentials(&self) -> Result<Credentials, Error> {
+	pub fn wait_for_credentials(self) -> Result<Credentials, Error> {
 		let code = self.wait_for_code()?;
 		self.exchange_code(&code).map(Credentials::from)
 	}

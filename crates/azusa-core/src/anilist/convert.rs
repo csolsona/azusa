@@ -4,7 +4,7 @@ use crate::anime::{
 	AniListId, Anime, AnimeFormat, AnimeSeason, AnimeTitle, EntryStatus, ListEntry, MyAnimeListId,
 };
 
-use super::{
+use super::api::{
 	Media, MediaFormat, MediaList, MediaListGroup, MediaListStatus, MediaSeason, MediaTitle,
 };
 

@@ -9,6 +9,9 @@ const CLIENT_ID: &str = "41998";
 const CALLBACK_HTML: &str =
 	"<script>location.replace('/token?' + location.hash.slice(1));</script>";
 
+/// `AniList` access token, stored in the keyring.
+///
+/// The implicit grant gives no refresh token, so an expired token means logging in again.
 pub struct AccessToken(pub(super) String);
 
 /// Local HTTP server listening on the `AniList` redirect URL.
@@ -23,6 +26,14 @@ impl LoginServer {
 		// Must match the redirect URL registered in the AniList client settings.
 		let server = Server::http("127.0.0.1:27279").map_err(Error::Bind)?;
 		Ok(Self(server))
+	}
+
+	/// Builds the `AniList` OAuth implicit-grant authorization URL.
+	#[must_use]
+	pub fn authorize_url(&self) -> String {
+		format!(
+			"https://anilist.co/api/v2/oauth/authorize?client_id={CLIENT_ID}&response_type=token"
+		)
 	}
 
 	/// Blocks until the browser delivers the `AniList` token.
@@ -58,12 +69,6 @@ impl LoginServer {
 			}
 		}
 	}
-}
-
-/// Builds the `AniList` OAuth implicit-grant authorization URL.
-#[must_use]
-pub fn authorize_url() -> String {
-	format!("https://anilist.co/api/v2/oauth/authorize?client_id={CLIENT_ID}&response_type=token")
 }
 
 // /token?access_token=abc&token_type=Bearer&expires_in=31536000

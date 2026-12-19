@@ -1,4 +1,4 @@
-use azusa_core::anilist::Viewer;
+use azusa_core::anilist::User;
 use eframe::egui;
 
 use crate::sync::MalAccount;
@@ -12,7 +12,7 @@ pub enum Action {
 	ManageAccounts,
 }
 
-pub fn show(ui: &mut egui::Ui, viewer: &Viewer, mal: Option<&MalAccount>) -> Option<Action> {
+pub fn show(ui: &mut egui::Ui, user: &User, mal: Option<&MalAccount>) -> Option<Action> {
 	let mut action = None;
 
 	egui::Panel::top("toolbar")
@@ -32,13 +32,13 @@ pub fn show(ui: &mut egui::Ui, viewer: &Viewer, mal: Option<&MalAccount>) -> Opt
 				}
 
 				ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-					let account_name = viewer.name.as_str();
+					let account_name = user.name.as_str();
 					let button = egui::Button::new((account_name, chevron())).gap(5.0);
 					egui::menu::MenuButton::from_button(button).ui(ui, |ui| {
 						let text = egui::RichText::new("AniList profile ↗")
 							.underline()
 							.color(ui.visuals().hyperlink_color);
-						let url = format!("https://anilist.co/user/{}", viewer.id);
+						let url = format!("https://anilist.co/user/{}", user.id);
 
 						if ui.button(text).clicked() {
 							ui.open_url(egui::OpenUrl::new_tab(url));

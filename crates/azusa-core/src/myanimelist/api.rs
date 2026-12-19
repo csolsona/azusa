@@ -37,33 +37,33 @@ impl Session {
 	pub fn verify(&self) -> Result<(), Error> {
 		fetch_user(&self.credentials).map(drop)
 	}
-}
 
-/// Sets the episodes watched and the status for an anime in the user's `MyAnimeList` list,
-/// adding the anime if it isn't there yet.
-///
-/// # Errors
-/// [`Error::Http`] if the request fails or `MyAnimeList` rejects it, for example an expired token.
-pub fn update_entry(
-	credentials: &Credentials,
-	anime_id: MyAnimeListId,
-	progress: u32,
-	status: EntryStatus,
-) -> Result<(), Error> {
-	let [status, is_rewatching] = status_fields(status);
+	/// Sets the episodes watched and the status for an anime in the user's `MyAnimeList` list,
+	/// adding the anime if it isn't there yet.
+	///
+	/// # Errors
+	/// [`Error::Http`] if the request fails or `MyAnimeList` rejects it, for example an expired token.
+	pub fn update_entry(
+		&self,
+		anime_id: MyAnimeListId,
+		progress: u32,
+		status: EntryStatus,
+	) -> Result<(), Error> {
+		let [status, is_rewatching] = status_fields(status);
 
-	ureq::patch(format!("{API_URL}/anime/{}/my_list_status", anime_id.0))
-		.header(
-			"Authorization",
-			format!("Bearer {}", credentials.access_token),
-		)
-		.send_form([
-			("num_watched_episodes", progress.to_string().as_str()),
-			status,
-			is_rewatching,
-		])?;
+		ureq::patch(format!("{API_URL}/anime/{}/my_list_status", anime_id.0))
+			.header(
+				"Authorization",
+				format!("Bearer {}", self.credentials.access_token),
+			)
+			.send_form([
+				("num_watched_episodes", progress.to_string().as_str()),
+				status,
+				is_rewatching,
+			])?;
 
-	Ok(())
+		Ok(())
+	}
 }
 
 fn fetch_user(credentials: &Credentials) -> Result<User, Error> {

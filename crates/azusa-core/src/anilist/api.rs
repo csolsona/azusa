@@ -14,13 +14,13 @@ const API_URL: &str = "https://graphql.anilist.co";
 #[cynic(graphql_type = "Query")]
 struct ViewerQuery {
 	#[cynic(rename = "Viewer")]
-	viewer: Option<Viewer>,
+	viewer: Option<User>,
 }
 
 /// The authenticated `AniList` user.
 #[derive(cynic::QueryFragment)]
 #[cynic(graphql_type = "User")]
-pub struct Viewer {
+pub struct User {
 	pub id: i32,
 	pub name: String,
 }
@@ -51,7 +51,6 @@ pub struct MediaListGroup {
 	#[cynic(flatten)]
 	pub entries: Vec<MediaList>,
 	pub is_custom_list: Option<bool>,
-	pub status: Option<MediaListStatus>,
 }
 
 #[derive(cynic::QueryFragment)]
@@ -149,7 +148,7 @@ struct SavedEntry {
 /// A logged-in `AniList` session: the token plus the user it belongs to.
 pub struct Session {
 	pub token: AccessToken,
-	pub viewer: Viewer,
+	pub user: User,
 }
 
 impl Session {
@@ -158,16 +157,16 @@ impl Session {
 	/// # Errors
 	/// [`Error::Http`] if the request fails.
 	/// [`Error::GraphQl`] if `AniList` rejects it, for example an expired token.
-	/// [`Error::MissingData`] if the response has no viewer.
+	/// [`Error::MissingData`] if the response has no user.
 	pub fn start(token: AccessToken) -> Result<Self, Error> {
-		let viewer = send(&token, ViewerQuery::build(()))?
+		let user = send(&token, ViewerQuery::build(()))?
 			.viewer
 			.ok_or(Error::MissingData)?;
 
-		Ok(Self { token, viewer })
+		Ok(Self { token, user })
 	}
 
-	/// Fetches the viewer's anime list, skipping custom lists and invalid entries.
+	/// Fetches the user's anime list, skipping custom lists and invalid entries.
 	///
 	/// # Errors
 	/// [`Error::Http`] if the request fails.
@@ -175,7 +174,7 @@ impl Session {
 	/// [`Error::MissingData`] if the response has no lists.
 	pub fn anime_lists(&self) -> Result<Vec<ListEntry>, Error> {
 		let operation = MediaListCollectionQuery::build(MediaListCollectionArguments {
-			user_id: self.viewer.id,
+			user_id: self.user.id,
 		});
 
 		send(&self.token, operation)?

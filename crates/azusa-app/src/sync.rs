@@ -158,5 +158,5 @@ fn update_mal(
 ) -> Result<(), myanimelist::Error> {
 	refresh_if_needed(session);
 
-	myanimelist::update_entry(&session.credentials, mal_id, progress, status)
+	session.update_entry(mal_id, progress, status)
 }
