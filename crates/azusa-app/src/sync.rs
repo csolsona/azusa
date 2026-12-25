@@ -38,6 +38,15 @@ pub struct MalAccount {
 	pub error: Option<String>,
 }
 
+impl From<&myanimelist::Session> for MalAccount {
+	fn from(session: &myanimelist::Session) -> Self {
+		Self {
+			name: session.user.name.clone(),
+			error: None,
+		}
+	}
+}
+
 /// A failed progress update. Also contains the entries reloaded after it if the reload worked.
 pub struct SyncFailure {
 	pub error: anilist::Error,

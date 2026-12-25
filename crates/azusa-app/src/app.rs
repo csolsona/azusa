@@ -14,7 +14,7 @@ use eframe::egui;
 
 use crate::{
 	config::{Config, ProgressUpdate},
-	playback::{self, NowPlaying, watched_enough},
+	playback::{self, NowPlaying},
 	sync::{ListSync, MalAccount, ProgressChange, SyncEvent, SyncFailure},
 	ui::{
 		anime_info, anime_list, now_playing,
@@ -150,19 +150,15 @@ impl AzusaApp {
 		ctx: &egui::Context,
 		get_token: impl FnOnce() -> Result<AccessToken, anilist::Error> + Send + 'static,
 	) {
-		let (tx, rx) = mpsc::channel();
-		let thread_ctx = ctx.clone();
-		std::thread::spawn(move || {
-			let _ = tx.send(get_token().and_then(Session::start).and_then(|session| {
+		self.auth = AuthState::Waiting(spawn_task(ctx, move || {
+			get_token().and_then(Session::start).and_then(|session| {
 				anilist::save_token(&session.token)?;
 
 				let entries = session.anime_lists()?;
 
 				Ok((session, entries))
-			}));
-			thread_ctx.request_repaint();
-		});
-		self.auth = AuthState::Waiting(rx);
+			})
+		}));
 	}
 
 	/// Shows the settings window and handles its actions. Returns true if the library folders changed.
@@ -218,11 +214,9 @@ impl AzusaApp {
 	fn start_scan(&mut self, ctx: &egui::Context) {
 		self.set_status(Status::Scanning);
 
-		let (tx, rx) = mpsc::channel();
-		let thread_ctx = ctx.clone();
 		let folders = self.config.library.folders.clone();
 
-		std::thread::spawn(move || {
+		self.scan = Some(spawn_task(ctx, move || {
 			let mut episodes = Vec::new();
 
 			for folder in &folders {
@@ -232,10 +226,8 @@ impl AzusaApp {
 				}
 			}
 
-			let _ = tx.send(episodes);
-			thread_ctx.request_repaint();
-		});
-		self.scan = Some(rx);
+			episodes
+		}));
 	}
 }
 
@@ -374,10 +366,7 @@ impl Account {
 			.inspect_err(|err| log::warn!("loading MyAnimeList session failed: {err}"))
 			.ok()
 			.flatten();
-		let mal = mal_session.as_ref().map(|session| MalAccount {
-			name: session.user.name.clone(),
-			error: None,
-		});
+		let mal = mal_session.as_ref().map(MalAccount::from);
 
 		let sync = ListSync::spawn(ctx, Arc::clone(&session), mal_session);
 
@@ -401,10 +390,7 @@ impl Account {
 	) -> Option<Status> {
 		let status = match self.sync.poll() {
 			Some(SyncEvent::ProgressSaved(change)) => {
-				let title = self
-					.entries
-					.iter()
-					.find(|entry| entry.anime.anilist_id == change.anime_id)
+				let title = find_entry(&self.entries, change.anime_id)
 					.map_or("Unknown title", |entry| &entry.anime.title.romaji)
 					.to_owned();
 
@@ -489,20 +475,16 @@ impl Account {
 		let server = myanimelist::LoginServer::bind()?;
 		ctx.open_url(egui::OpenUrl::new_tab(server.authorize_url()));
 
-		let (tx, rx) = mpsc::channel();
-		let thread_ctx = ctx.clone();
-		std::thread::spawn(move || {
-			let result = server
+		self.mal_login = Some(spawn_task(ctx, move || {
+			server
 				.wait_for_credentials()
 				.and_then(myanimelist::Session::start)
 				.and_then(|session| {
 					myanimelist::save_session(&session)?;
 					Ok(session)
-				});
-			let _ = tx.send(result);
-			thread_ctx.request_repaint();
-		});
-		self.mal_login = Some(rx);
+				})
+		}));
+
 		Ok(())
 	}
 
@@ -513,10 +495,7 @@ impl Account {
 
 		match result {
 			Ok(session) => {
-				self.mal = Some(MalAccount {
-					name: session.user.name.clone(),
-					error: None,
-				});
+				self.mal = Some(MalAccount::from(&session));
 				self.sync.set_mal(Some(session));
 				None
 			}
@@ -557,7 +536,7 @@ impl Account {
 		let episode_duration_minutes = entry.anime.duration;
 
 		let should_update = playing.is_next_episode(entry.progress)
-			&& watched_enough(
+			&& playback::watched_enough(
 				playing.opened_at.elapsed(),
 				episode_duration_minutes,
 				required_percent,
@@ -617,4 +596,19 @@ fn find_entry(entries: &[ListEntry], anime_id: AniListId) -> Option<&ListEntry> 
 	entries
 		.iter()
 		.find(|entry| entry.anime.anilist_id == anime_id)
+}
+
+/// Runs `work` in a background thread and repaints the UI when its result is ready.
+fn spawn_task<T: Send + 'static>(
+	ctx: &egui::Context,
+	work: impl FnOnce() -> T + Send + 'static,
+) -> mpsc::Receiver<T> {
+	let (tx, rx) = mpsc::channel();
+	let ctx = ctx.clone();
+	std::thread::spawn(move || {
+		// The receiver is gone if the user left the screen that started the task.
+		let _ = tx.send(work());
+		ctx.request_repaint();
+	});
+	rx
 }
