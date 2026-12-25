@@ -15,7 +15,7 @@ use eframe::egui;
 use crate::{
 	config::{Config, ProgressUpdate},
 	playback::{self, NowPlaying},
-	sync::{ListSync, MalAccount, ProgressChange, SyncEvent, SyncFailure},
+	sync::{ListSync, MalAccount, MalConnection, ProgressChange, SyncEvent, SyncFailure},
 	ui::{
 		anime_info, anime_list, now_playing,
 		settings::{self, Settings},
@@ -163,18 +163,14 @@ impl AzusaApp {
 
 	/// Shows the settings window and handles its actions. Returns true if the library folders changed.
 	fn show_settings(&mut self, ui: &mut egui::Ui) -> bool {
-		let (anilist_name, mal, mal_connecting) = match &self.auth {
-			AuthState::LoggedIn(account) => (
-				Some(account.session.user.name.as_str()),
-				account.mal.as_ref(),
-				account.mal_login.is_some(),
-			),
-			_ => (None, None, false),
+		let (anilist_name, mal) = match &self.auth {
+			AuthState::LoggedIn(account) => {
+				(Some(account.session.user.name.as_str()), Some(&account.mal))
+			}
+			_ => (None, None),
 		};
 
-		let action = self
-			.settings
-			.show(ui, &mut self.config, anilist_name, mal, mal_connecting);
+		let action = self.settings.show(ui, &mut self.config, anilist_name, mal);
 
 		let AuthState::LoggedIn(account) = &mut self.auth else {
 			return matches!(action, Some(settings::Action::FoldersChanged));
@@ -236,7 +232,7 @@ impl eframe::App for AzusaApp {
 		self.poll(ui.ctx());
 
 		let action = if let AuthState::LoggedIn(account) = &mut self.auth {
-			let action = toolbar::show(ui, &account.session.user, account.mal.as_ref());
+			let action = toolbar::show(ui, &account.session.user, &account.mal);
 
 			statusbar::show(ui, self.status.as_ref());
 
@@ -352,9 +348,7 @@ struct Account {
 	selected_status: EntryStatus,
 	sync: ListSync,
 	/// Shown in settings; the session itself lives in the sync thread.
-	mal: Option<MalAccount>,
-	/// Pending `MyAnimeList` browser login.
-	mal_login: Option<mpsc::Receiver<Result<myanimelist::Session, myanimelist::Error>>>,
+	mal: MalConnection,
 	playback: mpsc::Receiver<Option<String>>,
 	playing: Option<NowPlaying>,
 }
@@ -366,7 +360,11 @@ impl Account {
 			.inspect_err(|err| log::warn!("loading MyAnimeList session failed: {err}"))
 			.ok()
 			.flatten();
-		let mal = mal_session.as_ref().map(MalAccount::from);
+
+		let mal = mal_session
+			.as_ref()
+			.map(MalAccount::from)
+			.map_or(MalConnection::Disconnected, MalConnection::Connected);
 
 		let sync = ListSync::spawn(ctx, Arc::clone(&session), mal_session);
 
@@ -377,7 +375,6 @@ impl Account {
 			selected_status: EntryStatus::Watching,
 			sync,
 			mal,
-			mal_login: None,
 			playback: playback::spawn_monitor(ctx),
 			playing: None,
 		}
@@ -406,7 +403,7 @@ impl Account {
 				Some(Status::Error(format!("Progress update failed: {error}")))
 			}
 			Some(SyncEvent::MalSynced(Ok(()))) => {
-				if let Some(mal) = &mut self.mal {
+				if let MalConnection::Connected(mal) = &mut self.mal {
 					mal.error = None;
 				}
 				None
@@ -419,7 +416,7 @@ impl Account {
 					error.to_string()
 				};
 
-				if let Some(mal) = &mut self.mal {
+				if let MalConnection::Connected(mal) = &mut self.mal {
 					mal.error = Some(message.clone());
 				}
 
@@ -475,7 +472,7 @@ impl Account {
 		let server = myanimelist::LoginServer::bind()?;
 		ctx.open_url(egui::OpenUrl::new_tab(server.authorize_url()));
 
-		self.mal_login = Some(spawn_task(ctx, move || {
+		self.mal = MalConnection::Connecting(spawn_task(ctx, move || {
 			server
 				.wait_for_credentials()
 				.and_then(myanimelist::Session::start)
@@ -490,23 +487,29 @@ impl Account {
 
 	/// Hands a finished login to the sync thread.
 	fn poll_mal_login(&mut self) -> Option<Status> {
-		let result = self.mal_login.as_ref()?.try_recv().ok()?;
-		self.mal_login = None;
+		let MalConnection::Connecting(rx) = &self.mal else {
+			return None;
+		};
+
+		let result = rx.try_recv().ok()?;
 
 		match result {
 			Ok(session) => {
-				self.mal = Some(MalAccount::from(&session));
+				self.mal = MalConnection::Connected(MalAccount::from(&session));
 				self.sync.set_mal(Some(session));
 				None
 			}
-			Err(err) => Some(Status::Error(format!("MyAnimeList login failed: {err}"))),
+			Err(err) => {
+				self.mal = MalConnection::Disconnected;
+				Some(Status::Error(format!("MyAnimeList login failed: {err}")))
+			}
 		}
 	}
 
 	fn disconnect_mal(&mut self) -> Result<(), myanimelist::Error> {
 		myanimelist::delete_session()?;
 		self.sync.set_mal(None);
-		self.mal = None;
+		self.mal = MalConnection::Disconnected;
 		Ok(())
 	}
 

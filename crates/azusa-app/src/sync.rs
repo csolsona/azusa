@@ -9,7 +9,10 @@ use eframe::egui;
 
 /// Work queued for the sync thread.
 enum Command {
-	Progress(ProgressChange, Option<MyAnimeListId>),
+	Progress {
+		change: ProgressChange,
+		mal_id: Option<MyAnimeListId>,
+	},
 	SetMal(Option<myanimelist::Session>),
 	Reload,
 }
@@ -29,6 +32,13 @@ pub struct ProgressChange {
 	pub anime_id: AniListId,
 	/// The total number of episodes watched
 	pub progress: u32,
+}
+
+/// Where the `MyAnimeList` connection stands.
+pub enum MalConnection {
+	Disconnected,
+	Connecting(mpsc::Receiver<Result<myanimelist::Session, myanimelist::Error>>),
+	Connected(MalAccount),
 }
 
 /// What the UI shows about the `MyAnimeList` connection.
@@ -82,7 +92,7 @@ impl ListSync {
 						let _ = event_tx.send(SyncEvent::Reloaded(session.anime_lists()));
 						ctx.request_repaint();
 					}
-					Command::Progress(change, mal_id) => {
+					Command::Progress { change, mal_id } => {
 						match session.update_progress(change.anime_id, change.progress) {
 							Ok(status) => {
 								let progress = change.progress;
@@ -117,7 +127,7 @@ impl ListSync {
 	}
 
 	pub fn send(&self, change: ProgressChange, mal_id: Option<MyAnimeListId>) {
-		let _ = self.tx.send(Command::Progress(change, mal_id));
+		let _ = self.tx.send(Command::Progress { change, mal_id });
 	}
 
 	/// Replaces the `MyAnimeList` session used for new updates; `None` stops mirroring.

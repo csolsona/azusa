@@ -1,7 +1,7 @@
 use azusa_core::anilist::User;
 use eframe::egui;
 
-use crate::sync::MalAccount;
+use crate::sync::MalConnection;
 
 use super::style;
 
@@ -12,7 +12,7 @@ pub enum Action {
 	ManageAccounts,
 }
 
-pub fn show(ui: &mut egui::Ui, user: &User, mal: Option<&MalAccount>) -> Option<Action> {
+pub fn show(ui: &mut egui::Ui, user: &User, mal: &MalConnection) -> Option<Action> {
 	let mut action = None;
 
 	egui::Panel::top("toolbar")
@@ -44,7 +44,7 @@ pub fn show(ui: &mut egui::Ui, user: &User, mal: Option<&MalAccount>) -> Option<
 							ui.open_url(egui::OpenUrl::new_tab(url));
 						}
 
-						if let Some(account) = mal {
+						if let MalConnection::Connected(account) = mal {
 							let text = egui::RichText::new("MyAnimeList profile ↗")
 								.underline()
 								.color(ui.visuals().hyperlink_color);

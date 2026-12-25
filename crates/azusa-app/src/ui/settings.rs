@@ -2,7 +2,7 @@ use eframe::egui;
 
 use crate::{
 	config::{AutoUpdateConfig, Config, LibraryConfig, PlaybackConfig, ProgressUpdate},
-	sync::MalAccount,
+	sync::MalConnection,
 	ui::{selectable_list, style},
 };
 
@@ -47,8 +47,7 @@ impl Settings {
 		ui: &mut egui::Ui,
 		config: &mut Config,
 		anilist_name: Option<&str>,
-		mal: Option<&MalAccount>,
-		mal_connecting: bool,
+		mal: Option<&MalConnection>,
 	) -> Option<Action> {
 		if !self.open {
 			return None;
@@ -102,9 +101,7 @@ impl Settings {
 					.frame(frame)
 					.show(ui, |ui| match self.view {
 						SettingsView::Accounts => {
-							if let Some(clicked) =
-								accounts_page(ui, anilist_name, mal, mal_connecting)
-							{
+							if let Some(clicked) = accounts_page(ui, anilist_name, mal) {
 								action = Some(clicked);
 							}
 						}
@@ -133,8 +130,7 @@ impl Settings {
 fn accounts_page(
 	ui: &mut egui::Ui,
 	anilist_name: Option<&str>,
-	mal: Option<&MalAccount>,
-	mal_connecting: bool,
+	mal: Option<&MalConnection>,
 ) -> Option<Action> {
 	ui.heading("Accounts");
 
@@ -159,32 +155,36 @@ fn accounts_page(
 			ui.end_row();
 
 			ui.label("MyAnimeList");
+
 			match mal {
-				Some(account) => {
+				Some(MalConnection::Connected(account)) => {
 					ui.label(account.name.as_str());
 					if ui.button("Disconnect").clicked() {
 						action = Some(Action::DisconnectMal);
 					}
 				}
-				None if mal_connecting => {
+				Some(MalConnection::Connecting(_)) => {
 					ui.spinner();
 					ui.label("Waiting for the browser…");
 				}
-				None if anilist_name.is_none() => {
-					// MyAnimeList mirrors AniList, so it needs an AniList session first
-					ui.label("Log in to AniList first");
-				}
-				None => {
+				Some(MalConnection::Disconnected) => {
 					ui.label("Not connected");
 					if ui.button("Connect").clicked() {
 						action = Some(Action::ConnectMal);
 					}
 				}
+				None => {
+					// MyAnimeList mirrors AniList, so it needs an AniList session first
+					ui.label("Log in to AniList first");
+				}
 			}
+
 			ui.end_row();
 		});
 
-	if let Some(error) = mal.and_then(|account| account.error.as_deref()) {
+	if let Some(MalConnection::Connected(account)) = mal
+		&& let Some(error) = account.error.as_deref()
+	{
 		ui.colored_label(ui.visuals().warn_fg_color, format!("⚠ {error}"));
 	}
 
