@@ -85,14 +85,22 @@ impl AzusaApp {
 		}
 
 		if let AuthState::LoggedIn(account) = &mut self.auth
-			&& let Some(status) = account.poll(
+			&& let Some(outcome) = account.poll_sync()
+		{
+			match outcome {
+				SyncOutcome::ListsReloaded => {
+					self.start_scan(ctx);
+					self.set_status(Status::Synced);
+				}
+				SyncOutcome::Status(status) => self.set_status(status),
+			}
+		}
+
+		if let AuthState::LoggedIn(account) = &mut self.auth {
+			account.poll_playback(
 				&self.config.playback.progress_update,
 				&self.config.library.aliases,
-			) {
-			if matches!(status, Status::Synced) {
-				self.start_scan(ctx);
-			}
-			self.set_status(status);
+			);
 		}
 
 		if let AuthState::LoggedIn(account) = &mut self.auth
@@ -341,6 +349,12 @@ enum LibraryState {
 	Matched(HashMap<AniListId, Vec<LocalEpisode>>),
 }
 
+/// What the sync thread reported.
+enum SyncOutcome {
+	ListsReloaded,
+	Status(Status),
+}
+
 struct Account {
 	session: Arc<Session>,
 	entries: Vec<ListEntry>,
@@ -380,27 +394,25 @@ impl Account {
 		}
 	}
 
-	fn poll(
-		&mut self,
-		progress_update_config: &ProgressUpdate,
-		aliases: &TitleAliases,
-	) -> Option<Status> {
-		let status = match self.sync.poll() {
+	fn poll_sync(&mut self) -> Option<SyncOutcome> {
+		match self.sync.poll() {
 			Some(SyncEvent::ProgressSaved(change)) => {
 				let title = find_entry(&self.entries, change.anime_id)
 					.map_or("Unknown title", |entry| &entry.anime.title.romaji)
 					.to_owned();
 
-				Some(Status::ProgressUpdated {
+				Some(SyncOutcome::Status(Status::ProgressUpdated {
 					title,
 					progress: change.progress,
-				})
+				}))
 			}
 			Some(SyncEvent::ProgressFailed(SyncFailure { error, entries })) => {
 				if let Some(entries) = entries {
 					self.entries = entries;
 				}
-				Some(Status::Error(format!("Progress update failed: {error}")))
+				Some(SyncOutcome::Status(Status::Error(format!(
+					"Progress update failed: {error}"
+				))))
 			}
 			Some(SyncEvent::MalSynced(Ok(()))) => {
 				if let MalConnection::Connected(mal) = &mut self.mal {
@@ -426,20 +438,22 @@ impl Account {
 					message
 				};
 
-				Some(Status::Error(status))
+				Some(SyncOutcome::Status(Status::Error(status)))
 			}
 			Some(SyncEvent::Reloaded(Ok(entries))) => {
 				self.entries = entries;
-				Some(Status::Synced)
+				Some(SyncOutcome::ListsReloaded)
 			}
-			Some(SyncEvent::Reloaded(Err(error))) => {
-				Some(Status::Error(format!("Sync failed: {error}")))
-			}
+			Some(SyncEvent::Reloaded(Err(error))) => Some(SyncOutcome::Status(Status::Error(
+				format!("Sync failed: {error}"),
+			))),
 			None => None,
-		};
+		}
+	}
 
+	fn poll_playback(&mut self, progress_update: &ProgressUpdate, aliases: &TitleAliases) {
 		if let Ok(file_name) = self.playback.try_recv() {
-			if let ProgressUpdate::Auto(auto_update) = progress_update_config
+			if let ProgressUpdate::Auto(auto_update) = progress_update
 				&& let Some(change) = self.finished_episode(auto_update.required_percent)
 			{
 				log::info!("auto progress update: {change:?}");
@@ -463,8 +477,6 @@ impl Account {
 			}
 			log::info!("now playing: {:?}", self.playing);
 		}
-
-		status
 	}
 
 	/// Opens the browser login and finishes it in a background thread.
