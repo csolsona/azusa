@@ -14,6 +14,7 @@ use eframe::egui;
 
 use crate::{
 	config::{Config, ProgressUpdate},
+	error::Error,
 	playback::{self, NowPlaying},
 	sync::{ListSync, MalAccount, MalConnection, ProgressChange, SyncEvent, SyncFailure},
 	ui::{
@@ -186,20 +187,20 @@ impl AzusaApp {
 
 		let result = match action {
 			Some(settings::Action::FoldersChanged) => return true,
-			Some(settings::Action::LogOutAniList) => self
-				.log_out(ui.ctx())
-				.map_err(|err| format!("AniList log out failed: {err}")),
-			Some(settings::Action::ConnectMal) => account
-				.connect_mal(ui.ctx())
-				.map_err(|err| format!("MyAnimeList login failed: {err}")),
-			Some(settings::Action::DisconnectMal) => account
-				.disconnect_mal()
-				.map_err(|err| format!("MyAnimeList disconnect failed: {err}")),
+			Some(settings::Action::LogOutAniList) => {
+				self.log_out(ui.ctx()).map_err(Error::AniListLogOut)
+			}
+			Some(settings::Action::ConnectMal) => {
+				account.connect_mal(ui.ctx()).map_err(Error::MalLogin)
+			}
+			Some(settings::Action::DisconnectMal) => {
+				account.disconnect_mal().map_err(Error::MalDisconnect)
+			}
 			None => Ok(()),
 		};
 
-		if let Err(message) = result {
-			self.set_status(Status::Error(message));
+		if let Err(error) = result {
+			self.set_status(Status::Error(error));
 		}
 		false
 	}
@@ -410,9 +411,9 @@ impl Account {
 				if let Some(entries) = entries {
 					self.entries = entries;
 				}
-				Some(SyncOutcome::Status(Status::Error(format!(
-					"Progress update failed: {error}"
-				))))
+				Some(SyncOutcome::Status(Status::Error(
+					Error::AniListProgressUpdate(error),
+				)))
 			}
 			Some(SyncEvent::MalSynced(Ok(()))) => {
 				if let MalConnection::Connected(mal) = &mut self.mal {
@@ -421,31 +422,24 @@ impl Account {
 				None
 			}
 			Some(SyncEvent::MalSynced(Err(error))) => {
-				let unauthorized = error.is_unauthorized();
-				let message = if unauthorized {
-					"MyAnimeList session expired".to_owned()
+				let error = if error.is_unauthorized() {
+					Error::MalSessionExpired
 				} else {
-					error.to_string()
+					Error::MalSync(error)
 				};
 
 				if let MalConnection::Connected(mal) = &mut self.mal {
-					mal.error = Some(message.clone());
+					mal.error = Some(error.to_string());
 				}
 
-				let status = if unauthorized {
-					format!("{message}. Reconnect it in Settings → Accounts")
-				} else {
-					message
-				};
-
-				Some(SyncOutcome::Status(Status::Error(status)))
+				Some(SyncOutcome::Status(Status::Error(error)))
 			}
 			Some(SyncEvent::Reloaded(Ok(entries))) => {
 				self.entries = entries;
 				Some(SyncOutcome::ListsReloaded)
 			}
 			Some(SyncEvent::Reloaded(Err(error))) => Some(SyncOutcome::Status(Status::Error(
-				format!("Sync failed: {error}"),
+				Error::AniListSync(error),
 			))),
 			None => None,
 		}
@@ -511,9 +505,9 @@ impl Account {
 				self.sync.set_mal(Some(session));
 				None
 			}
-			Err(err) => {
+			Err(error) => {
 				self.mal = MalConnection::Disconnected;
-				Some(Status::Error(format!("MyAnimeList login failed: {err}")))
+				Some(Status::Error(Error::MalLogin(error)))
 			}
 		}
 	}

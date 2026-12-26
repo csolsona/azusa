@@ -1,5 +1,7 @@
 use eframe::egui;
 
+use crate::error::Error;
+
 use super::style;
 
 #[derive(Debug)]
@@ -9,7 +11,7 @@ pub enum Status {
 	Syncing,
 	Synced,
 	ProgressUpdated { title: String, progress: u32 },
-	Error(String),
+	Error(Error),
 }
 
 pub fn show(ui: &mut egui::Ui, status: Option<&Status>) {
@@ -20,7 +22,8 @@ pub fn show(ui: &mut egui::Ui, status: Option<&Status>) {
 		.show(ui, |ui| {
 			ui.horizontal_centered(|ui| match status {
 				Some(Status::Error(error)) => {
-					let text = egui::RichText::new(error).color(ui.visuals().error_fg_color);
+					let text =
+						egui::RichText::new(error.to_string()).color(ui.visuals().error_fg_color);
 					ui.add(egui::Label::new(text).truncate());
 				}
 				Some(Status::Scanning) => {

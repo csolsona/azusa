@@ -16,6 +16,7 @@ open.workspace = true
 rfd.workspace = true
 serde.workspace = true
 directories.workspace = true
+thiserror.workspace = true
 
 [[bin]]
 name = "azusa"

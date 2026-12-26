@@ -3,6 +3,7 @@
 
 mod app;
 mod config;
+mod error;
 mod logging;
 mod playback;
 mod sync;
