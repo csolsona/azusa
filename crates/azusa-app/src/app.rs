@@ -114,9 +114,12 @@ impl AzusaApp {
 			let total_episodes: usize = matched.values().map(Vec::len).sum();
 			let total_anime: usize = matched.len();
 
-			self.set_status(Status::Scanned {
-				episodes: total_episodes,
-			});
+			// Don't replace the result of a sync or an error that came up during the scan
+			if matches!(self.status, Some(Status::Scanning)) {
+				self.set_status(Status::Scanned {
+					episodes: total_episodes,
+				});
+			}
 
 			log::info!("{total_episodes} episodes matched across {total_anime} anime");
 
