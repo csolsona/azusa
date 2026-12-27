@@ -1,3 +1,4 @@
+mod progress;
 mod status_tabs;
 mod table;
 mod view;
