@@ -10,6 +10,7 @@ pub fn show(
 	progress: u32,
 	total: Option<u32>,
 	episodes: &[LocalEpisode],
+	table_x_range: egui::Rangef,
 ) -> Option<ProgressChange> {
 	let episodes_text = total.map_or_else(|| "?".to_owned(), |total| total.to_string());
 
@@ -35,7 +36,7 @@ pub fn show(
 	);
 
 	let row_rect = egui::Rect::from_x_y_ranges(
-		egui::Rangef::EVERYTHING,
+		table_x_range,
 		ui.max_rect()
 			.y_range()
 			.expand(0.5 * ui.spacing().item_spacing.y),

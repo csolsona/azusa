@@ -24,6 +24,9 @@ pub fn show(
 	let mut action = None;
 
 	egui::ScrollArea::horizontal().show(ui, |ui| {
+		// Taken here because inside a cell the clip rect only covers its own column
+		let table_x_range = ui.clip_rect().x_range();
+
 		TableBuilder::new(ui)
 			.striped(true)
 			.auto_shrink(false)
@@ -39,7 +42,7 @@ pub fn show(
 			.body(|body| {
 				body.rows(20.0, entries.len(), |row| {
 					let entry = entries[row.index()];
-					if let Some(row_action) = entry_row(row, entry, matched) {
+					if let Some(row_action) = entry_row(row, entry, matched, table_x_range) {
 						action = Some(row_action);
 					}
 				});
@@ -85,6 +88,7 @@ fn entry_row(
 	mut row: TableRow<'_, '_>,
 	entry: &ListEntry,
 	matched: Option<&HashMap<AniListId, Vec<LocalEpisode>>>,
+	table_x_range: egui::Rangef,
 ) -> Option<Action> {
 	let mut action = None;
 
@@ -133,6 +137,7 @@ fn entry_row(
 			entry.progress,
 			entry.anime.episodes,
 			local_episodes,
+			table_x_range,
 		)
 		.map(Action::SetProgress);
 	});
