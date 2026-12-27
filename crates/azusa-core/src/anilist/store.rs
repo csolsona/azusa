@@ -22,7 +22,7 @@ pub fn load_token() -> Result<Option<AccessToken>, Error> {
 	match entry()?.get_password() {
 		Ok(token) => Ok(Some(AccessToken(token))),
 		Err(keyring::Error::NoEntry) => Ok(None),
-		Err(err) => Err(err.into()),
+		Err(error) => Err(error.into()),
 	}
 }
 
@@ -33,7 +33,7 @@ pub fn load_token() -> Result<Option<AccessToken>, Error> {
 pub fn delete_token() -> Result<(), Error> {
 	match entry()?.delete_credential() {
 		Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-		Err(err) => Err(err.into()),
+		Err(error) => Err(error.into()),
 	}
 }
 

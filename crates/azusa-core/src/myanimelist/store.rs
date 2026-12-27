@@ -24,7 +24,7 @@ pub fn load_session() -> Result<Option<Session>, Error> {
 	match entry()?.get_password() {
 		Ok(json) => Ok(Some(serde_json::from_str(&json)?)),
 		Err(keyring::Error::NoEntry) => Ok(None),
-		Err(err) => Err(err.into()),
+		Err(error) => Err(error.into()),
 	}
 }
 
@@ -35,7 +35,7 @@ pub fn load_session() -> Result<Option<Session>, Error> {
 pub fn delete_session() -> Result<(), Error> {
 	match entry()?.delete_credential() {
 		Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-		Err(err) => Err(err.into()),
+		Err(error) => Err(error.into()),
 	}
 }
 

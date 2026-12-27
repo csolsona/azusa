@@ -87,7 +87,9 @@ impl ListSync {
 								commands.try_iter().for_each(drop);
 								let entries = session
 									.anime_lists()
-									.inspect_err(|err| log::warn!("reloading lists failed: {err}"))
+									.inspect_err(|reload_error| {
+										log::warn!("reloading lists failed: {reload_error}");
+									})
 									.ok();
 								let _ = event_tx.send(SyncEvent::ProgressFailed(SyncFailure {
 									error,
@@ -130,12 +132,12 @@ fn refresh_if_needed(session: &mut myanimelist::Session) {
 	match session.credentials.refresh() {
 		Ok(refreshed) => {
 			session.credentials = refreshed;
-			if let Err(err) = myanimelist::save_session(session) {
-				log::warn!("saving MyAnimeList session failed: {err}");
+			if let Err(error) = myanimelist::save_session(session) {
+				log::warn!("saving MyAnimeList session failed: {error}");
 			}
 		}
 		// The current token may still be valid. The next request will tell.
-		Err(err) => log::warn!("refreshing MyAnimeList token failed: {err}"),
+		Err(error) => log::warn!("refreshing MyAnimeList token failed: {error}"),
 	}
 }
 

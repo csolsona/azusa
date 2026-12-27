@@ -50,8 +50,8 @@ pub fn spawn_monitor(ctx: &egui::Context) -> mpsc::Receiver<Option<String>> {
 
 /// Opens the episode in the default video player.
 pub fn open_episode(episode: &LocalEpisode) {
-	if let Err(err) = open::that_detached(&episode.path) {
-		log::warn!("could not open {}: {err}", episode.path.display());
+	if let Err(error) = open::that_detached(&episode.path) {
+		log::warn!("could not open {}: {error}", episode.path.display());
 	}
 }
 

@@ -25,9 +25,9 @@ pub fn scan(root: &Path) -> io::Result<Vec<LocalEpisode>> {
 	for entry in WalkDir::new(root) {
 		let entry = match entry {
 			Ok(entry) => entry,
-			Err(err) if err.depth() == 0 => return Err(err.into()),
-			Err(err) => {
-				log::warn!("skipping unreadable entry: {err}");
+			Err(error) if error.depth() == 0 => return Err(error.into()),
+			Err(error) => {
+				log::warn!("skipping unreadable entry: {error}");
 				continue;
 			}
 		};

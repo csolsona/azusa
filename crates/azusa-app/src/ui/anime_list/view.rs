@@ -6,7 +6,7 @@ use azusa_core::{
 };
 use eframe::egui;
 
-use super::{Action, status_tabs, table};
+use crate::ui::anime_list::{Action, status_tabs, table};
 
 pub fn show(
 	ui: &mut egui::Ui,

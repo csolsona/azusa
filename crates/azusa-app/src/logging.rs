@@ -28,9 +28,9 @@ pub fn init() {
 
 	if !cfg!(debug_assertions)
 		&& let Some(dir) = log_dir()
-		&& let Err(err) = remove_old_logs(&dir, KEEP_LOGS)
+		&& let Err(error) = remove_old_logs(&dir, KEEP_LOGS)
 	{
-		log::warn!("removing old logs failed: {err}");
+		log::warn!("removing old logs failed: {error}");
 	}
 
 	let default_hook = std::panic::take_hook();

@@ -38,7 +38,7 @@ impl Account {
 	pub fn new(ctx: &egui::Context, session: Session, entries: Vec<ListEntry>) -> Self {
 		let session = Arc::new(session);
 		let mal_session = myanimelist::load_session()
-			.inspect_err(|err| log::warn!("loading MyAnimeList session failed: {err}"))
+			.inspect_err(|error| log::warn!("loading MyAnimeList session failed: {error}"))
 			.ok()
 			.flatten();
 

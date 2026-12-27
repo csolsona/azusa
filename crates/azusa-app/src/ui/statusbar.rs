@@ -1,8 +1,6 @@
 use eframe::egui;
 
-use crate::error::Error;
-
-use super::style;
+use crate::{error::Error, ui::style};
 
 #[derive(Debug)]
 pub enum Status {

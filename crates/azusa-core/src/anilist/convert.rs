@@ -1,11 +1,13 @@
 use std::num::TryFromIntError;
 
-use crate::anime::{
-	AniListId, Anime, AnimeFormat, AnimeSeason, AnimeTitle, EntryStatus, ListEntry, MyAnimeListId,
-};
-
-use super::api::{
-	Media, MediaFormat, MediaList, MediaListGroup, MediaListStatus, MediaSeason, MediaTitle,
+use crate::{
+	anilist::api::{
+		Media, MediaFormat, MediaList, MediaListGroup, MediaListStatus, MediaSeason, MediaTitle,
+	},
+	anime::{
+		AniListId, Anime, AnimeFormat, AnimeSeason, AnimeTitle, EntryStatus, ListEntry,
+		MyAnimeListId,
+	},
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -26,7 +28,7 @@ pub(super) fn list_entries(groups: Vec<MediaListGroup>) -> Vec<ListEntry> {
 		.filter_map(|entry| {
 			let id = entry.id;
 			ListEntry::try_from(entry)
-				.inspect_err(|err| log::warn!("Skipped list entry {id}: {err}"))
+				.inspect_err(|error| log::warn!("Skipped list entry {id}: {error}"))
 				.ok()
 		})
 		.collect()

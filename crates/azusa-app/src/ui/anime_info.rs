@@ -4,7 +4,7 @@ use azusa_core::{
 };
 use eframe::egui;
 
-use super::selectable_list;
+use crate::ui::selectable_list;
 
 const NOT_FOUND: &str = "Couldn't find this anime in your lists";
 

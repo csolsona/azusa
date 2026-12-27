@@ -2,9 +2,8 @@
 
 use cynic::{MutationBuilder, QueryBuilder};
 
-use super::schema;
 use crate::{
-	anilist::{AccessToken, Error, convert::list_entries},
+	anilist::{AccessToken, Error, convert::list_entries, schema},
 	anime::{AniListId, EntryStatus, ListEntry},
 };
 

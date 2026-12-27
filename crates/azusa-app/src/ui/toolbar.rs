@@ -1,9 +1,7 @@
 use azusa_core::anilist::User;
 use eframe::egui;
 
-use crate::account::MalConnection;
-
-use super::style;
+use crate::{account::MalConnection, ui::style};
 
 pub enum Action {
 	Sync,

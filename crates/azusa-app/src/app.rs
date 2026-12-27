@@ -49,7 +49,7 @@ impl AzusaApp {
 		match anilist::load_token() {
 			Ok(Some(token)) => app.spawn_session(ctx, move || Ok(token)),
 			Ok(None) => {}
-			Err(err) => app.auth = AuthState::Failed(err),
+			Err(error) => app.auth = AuthState::Failed(error),
 		}
 		app
 	}
@@ -69,7 +69,7 @@ impl AzusaApp {
 		{
 			self.auth = match result {
 				Ok((session, entries)) => AuthState::LoggedIn(Account::new(ctx, session, entries)),
-				Err(err) => AuthState::Failed(err),
+				Err(error) => AuthState::Failed(error),
 			};
 		}
 
@@ -128,8 +128,8 @@ impl AzusaApp {
 	fn start_login(&mut self, ctx: &egui::Context) {
 		let server = match anilist::LoginServer::bind() {
 			Ok(server) => server,
-			Err(err) => {
-				self.auth = AuthState::Failed(err);
+			Err(error) => {
+				self.auth = AuthState::Failed(error);
 				return;
 			}
 		};
@@ -222,7 +222,7 @@ impl AzusaApp {
 			for folder in &folders {
 				match library::scan(folder) {
 					Ok(found) => episodes.extend(found),
-					Err(err) => log::warn!("skipping folder {}: {err}", folder.display()),
+					Err(error) => log::warn!("skipping folder {}: {error}", folder.display()),
 				}
 			}
 
@@ -308,8 +308,8 @@ impl eframe::App for AzusaApp {
 						}
 					}
 				},
-				AuthState::Failed(err) => {
-					ui.colored_label(ui.visuals().error_fg_color, err.to_string());
+				AuthState::Failed(error) => {
+					ui.colored_label(ui.visuals().error_fg_color, error.to_string());
 					if ui.button("Retry").clicked() {
 						self.start_login(ui.ctx());
 					}

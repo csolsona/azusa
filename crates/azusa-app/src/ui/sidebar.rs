@@ -1,6 +1,6 @@
 use eframe::egui;
 
-use super::{anime_info, style};
+use crate::ui::{anime_info, style};
 
 #[derive(PartialEq)]
 pub enum View {
