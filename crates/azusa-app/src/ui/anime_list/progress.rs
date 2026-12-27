@@ -1,22 +1,29 @@
-use azusa_core::{anime::AniListId, library::LocalEpisode};
+use azusa_core::{anime::ListEntry, library::LocalEpisode};
 use eframe::egui;
 
-use crate::sync::ProgressChange;
+use crate::{sync::ProgressChange, ui::style};
 
 /// Shows the progress bar with its buttons and the episode count.
 pub fn show(
 	ui: &mut egui::Ui,
-	anime_id: AniListId,
-	progress: u32,
-	total: Option<u32>,
+	entry: &ListEntry,
 	episodes: &[LocalEpisode],
 	table_x_range: egui::Rangef,
 ) -> Option<ProgressChange> {
+	let anime_id = entry.anime.anilist_id;
+	let progress = entry.progress;
+	let total = entry.anime.episodes;
 	let episodes_text = total.map_or_else(|| "?".to_owned(), |total| total.to_string());
 
 	ui.spacing_mut().item_spacing.x = 2.0;
 
-	let bar = progress_bar(ui, progress, total, episodes);
+	let bar = progress_bar(
+		ui,
+		progress,
+		total,
+		episodes,
+		style::status_color(entry.status),
+	);
 
 	let size = egui::vec2(24.0, ui.available_height());
 	ui.allocate_ui_with_layout(
@@ -84,6 +91,7 @@ fn progress_bar(
 	progress: u32,
 	total: Option<u32>,
 	episodes: &[LocalEpisode],
+	color: egui::Color32,
 ) -> egui::Rect {
 	// Progress bar background
 	let (rect, _response) = ui.allocate_exact_size(egui::vec2(145.0, 12.0), egui::Sense::hover());
@@ -110,8 +118,7 @@ fn progress_bar(
 		egui::vec2(rect.width() * fraction.clamp(0.0, 1.0), rect.height()),
 	);
 
-	ui.painter()
-		.rect_filled(filled, 0.0, egui::Color32::from_rgb(96, 198, 83));
+	ui.painter().rect_filled(filled, 0.0, color);
 
 	// Downloaded episodes strip fill
 	if let Some(total) = total {
@@ -130,7 +137,7 @@ fn progress_bar(
 			ui.painter().rect_filled(
 				episode_fill_strip,
 				0.0,
-				egui::Color32::from_rgb(75, 153, 64),
+				egui::Color32::from_rgb(0x1F, 0x7A, 0x28),
 			);
 		}
 	}

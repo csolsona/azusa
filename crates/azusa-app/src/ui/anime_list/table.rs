@@ -131,15 +131,7 @@ fn entry_row(
 
 	// Progress
 	row.col(|ui| {
-		action = progress::show(
-			ui,
-			entry.anime.anilist_id,
-			entry.progress,
-			entry.anime.episodes,
-			local_episodes,
-			table_x_range,
-		)
-		.map(Action::SetProgress);
+		action = progress::show(ui, entry, local_episodes, table_x_range).map(Action::SetProgress);
 	});
 
 	// Score

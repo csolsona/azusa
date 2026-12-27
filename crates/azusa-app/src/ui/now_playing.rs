@@ -1,9 +1,13 @@
-use azusa_core::{anime::ListEntry, library::LocalEpisode};
+use azusa_core::{
+	anime::{EntryStatus, ListEntry},
+	library::LocalEpisode,
+};
 use eframe::egui;
 
 use crate::{
 	playback::{self, NowPlaying},
 	sync::ProgressChange,
+	ui::style,
 };
 
 const PROGRESS_BUTTON_SIZE: egui::Vec2 = egui::vec2(25.0, 25.0);
@@ -52,7 +56,7 @@ pub fn show(
 		let plus_border = if playing.open && out_of_order {
 			Some(ui.visuals().warn_fg_color)
 		} else if playing.is_last_watched(progress) {
-			Some(egui::Color32::from_rgb(96, 198, 83))
+			Some(style::status_color(EntryStatus::Watching))
 		} else {
 			None
 		};

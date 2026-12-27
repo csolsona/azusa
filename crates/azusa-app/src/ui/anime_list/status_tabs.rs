@@ -1,6 +1,8 @@
 use azusa_core::anime::EntryStatus;
 use eframe::egui;
 
+use crate::ui::style;
+
 pub fn show(ui: &mut egui::Ui, selected: &mut EntryStatus) {
 	let row = ui.horizontal(|ui| {
 		ui.spacing_mut().item_spacing.x = 0.0;
@@ -8,7 +10,7 @@ pub fn show(ui: &mut egui::Ui, selected: &mut EntryStatus) {
 
 		for status in EntryStatus::ALL {
 			let is_selected = *selected == status;
-			let response = status_tab(ui, status_label(status), is_selected);
+			let response = status_tab(ui, status, is_selected);
 
 			if is_selected {
 				selected_rect = Some(response.rect);
@@ -34,7 +36,7 @@ pub fn show(ui: &mut egui::Ui, selected: &mut EntryStatus) {
 	}
 }
 
-fn status_tab(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response {
+fn status_tab(ui: &mut egui::Ui, status: EntryStatus, selected: bool) -> egui::Response {
 	let response = ui
 		.scope(|ui| {
 			let visuals = ui.visuals_mut();
@@ -54,14 +56,14 @@ fn status_tab(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response 
 				state.bg_stroke = egui::Stroke::NONE;
 			}
 
-			ui.add(egui::Button::new(label).min_size(egui::vec2(0.0, 22.0)))
+			ui.add(egui::Button::new(status_label(status)).min_size(egui::vec2(0.0, 22.0)))
 		})
 		.inner;
 
 	if selected {
 		let rect = response.rect;
 		let border = ui.visuals().widgets.noninteractive.bg_stroke;
-		let emphasis = egui::Stroke::new(2.0, ui.visuals().strong_text_color());
+		let emphasis = egui::Stroke::new(2.0, style::status_color(status));
 		let painter = ui.painter();
 
 		// At the panel edge, the sidebar's border already acts as the tab's left border.
