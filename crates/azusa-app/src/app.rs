@@ -309,8 +309,18 @@ impl eframe::App for AzusaApp {
 					}
 				},
 				AuthState::Failed(error) => {
-					ui.colored_label(ui.visuals().error_fg_color, error.to_string());
-					if ui.button("Retry").clicked() {
+					let (message, button) = if error.is_unauthorized() {
+						(
+							"Your AniList session has expired. Log in again to continue".to_owned(),
+							"Log in",
+						)
+					} else {
+						(error.to_string(), "Retry")
+					};
+
+					ui.colored_label(ui.visuals().error_fg_color, message);
+
+					if ui.button(button).clicked() {
 						self.start_login(ui.ctx());
 					}
 				}

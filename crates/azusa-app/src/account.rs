@@ -73,6 +73,12 @@ impl Account {
 					progress: change.progress,
 				}))
 			}
+			Some(
+				SyncEvent::ProgressFailed(SyncFailure { error, .. })
+				| SyncEvent::Reloaded(Err(error)),
+			) if error.is_unauthorized() => Some(SyncOutcome::Status(Status::Error(
+				Error::AniListSessionExpired,
+			))),
 			Some(SyncEvent::ProgressFailed(SyncFailure { error, entries })) => {
 				if let Some(entries) = entries {
 					self.entries = entries;

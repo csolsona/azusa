@@ -7,6 +7,8 @@ pub enum Error {
 	AniListSync(#[source] anilist::Error),
 	#[error("Progress update failed: {0}")]
 	AniListProgressUpdate(#[source] anilist::Error),
+	#[error("AniList session expired. Log out in Settings → Accounts and log in again")]
+	AniListSessionExpired,
 	#[error("AniList log out failed: {0}")]
 	AniListLogOut(#[source] anilist::Error),
 	#[error("MyAnimeList login failed: {0}")]

@@ -16,6 +16,15 @@ pub enum Error {
 	Keyring(#[from] keyring::Error),
 }
 
+impl Error {
+	/// Whether `AniList` rejected the credentials, so the user has to connect again.
+	#[must_use]
+	pub fn is_unauthorized(&self) -> bool {
+		// AniList also answers 400 to malformed queries, so only the message tells them apart
+		matches!(self, Self::GraphQl(errors) if errors.iter().any(|error| error.message == "Invalid token"))
+	}
+}
+
 fn join_messages(errors: &[cynic::GraphQlError]) -> String {
 	errors
 		.iter()
@@ -38,5 +47,24 @@ mod tests {
 			error.to_string(),
 			"AniList returned errors: Invalid token; Not Found."
 		);
+	}
+
+	#[test]
+	fn only_an_invalid_token_is_unauthorized() {
+		let invalid_token = Error::GraphQl(vec![cynic::GraphQlError::new(
+			"Invalid token".to_owned(),
+			None,
+			None,
+			None,
+		)]);
+		let not_found = Error::GraphQl(vec![cynic::GraphQlError::new(
+			"Not found".to_owned(),
+			None,
+			None,
+			None,
+		)]);
+
+		assert!(invalid_token.is_unauthorized());
+		assert!(!not_found.is_unauthorized());
 	}
 }
