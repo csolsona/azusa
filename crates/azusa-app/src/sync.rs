@@ -34,29 +34,6 @@ pub struct ProgressChange {
 	pub progress: u32,
 }
 
-/// Where the `MyAnimeList` connection stands.
-pub enum MalConnection {
-	Disconnected,
-	Connecting(mpsc::Receiver<Result<myanimelist::Session, myanimelist::Error>>),
-	Connected(MalAccount),
-}
-
-/// What the UI shows about the `MyAnimeList` connection.
-pub struct MalAccount {
-	pub name: String,
-	/// Why the last check or update failed, if it did.
-	pub error: Option<String>,
-}
-
-impl From<&myanimelist::Session> for MalAccount {
-	fn from(session: &myanimelist::Session) -> Self {
-		Self {
-			name: session.user.name.clone(),
-			error: None,
-		}
-	}
-}
-
 /// A failed progress update. Also contains the entries reloaded after it if the reload worked.
 pub struct SyncFailure {
 	pub error: anilist::Error,

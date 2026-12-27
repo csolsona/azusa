@@ -1,7 +1,7 @@
 use azusa_core::anilist::User;
 use eframe::egui;
 
-use crate::sync::MalConnection;
+use crate::account::MalConnection;
 
 use super::style;
 

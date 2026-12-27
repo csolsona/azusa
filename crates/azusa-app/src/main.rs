@@ -1,12 +1,14 @@
 // Hide the console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod account;
 mod app;
 mod config;
 mod error;
 mod logging;
 mod playback;
 mod sync;
+mod task;
 mod ui;
 
 use crate::app::AzusaApp;

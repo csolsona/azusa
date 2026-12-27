@@ -1,8 +1,8 @@
 use eframe::egui;
 
 use crate::{
+	account::MalConnection,
 	config::{AutoUpdateConfig, Config, LibraryConfig, PlaybackConfig, ProgressUpdate},
-	sync::MalConnection,
 	ui::{selectable_list, style},
 };
 
