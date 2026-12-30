@@ -56,7 +56,8 @@ pub struct AnimeTitle {
 	pub native: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+// The anime table sorts by the order of these variants
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum AnimeFormat {
 	Tv,
 	TvShort,
@@ -68,7 +69,7 @@ pub enum AnimeFormat {
 	Other,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum AnimeSeason {
 	Winter,
 	Spring,

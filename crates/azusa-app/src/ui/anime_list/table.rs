@@ -7,7 +7,11 @@ use azusa_core::{
 use eframe::egui;
 use egui_extras::{Column, TableBuilder, TableRow};
 
-use crate::{playback, sync::ProgressChange, ui::anime_list::progress};
+use crate::{
+	playback,
+	sync::ProgressChange,
+	ui::anime_list::{SortOrder, progress, sort::SortColumn},
+};
 
 const EDGE_MARGIN: f32 = 8.0;
 
@@ -19,6 +23,7 @@ pub enum Action {
 pub fn show(
 	ui: &mut egui::Ui,
 	entries: &[&ListEntry],
+	sort_order: &mut SortOrder,
 	matched: Option<&HashMap<AniListId, Vec<LocalEpisode>>>,
 ) -> Option<Action> {
 	let mut action = None;
@@ -38,7 +43,7 @@ pub fn show(
 			.column(Column::exact(60.0))
 			.column(Column::exact(100.0))
 			.column(Column::exact(100.0))
-			.header(22.0, header_row)
+			.header(23.0, |header| header_row(header, sort_order))
 			.body(|body| {
 				body.rows(20.0, entries.len(), |row| {
 					let entry = entries[row.index()];
@@ -52,36 +57,110 @@ pub fn show(
 	action
 }
 
-fn header_row(mut header: TableRow<'_, '_>) {
-	header.col(|ui| {
-		ui.add_space(EDGE_MARGIN);
-		ui.strong("Anime title");
+fn header_row(mut header: TableRow<'_, '_>, sort_order: &mut SortOrder) {
+	// Anime title
+	sortable_header(
+		&mut header,
+		sort_order,
+		SortColumn::AnimeTitle,
+		"Anime title",
+		egui::Align::Min,
+	);
+
+	// Progress
+	sortable_header(
+		&mut header,
+		sort_order,
+		SortColumn::Progress,
+		"Progress",
+		egui::Align::Center,
+	);
+
+	// Score
+	sortable_header(
+		&mut header,
+		sort_order,
+		SortColumn::Score,
+		"Score",
+		egui::Align::Center,
+	);
+
+	// Type
+	sortable_header(
+		&mut header,
+		sort_order,
+		SortColumn::Type,
+		"Type",
+		egui::Align::Center,
+	);
+
+	// Season
+	sortable_header(
+		&mut header,
+		sort_order,
+		SortColumn::Season,
+		"Season",
+		egui::Align::Max,
+	);
+
+	// Last updated
+	sortable_header(
+		&mut header,
+		sort_order,
+		SortColumn::LastUpdated,
+		"Last updated",
+		egui::Align::Center,
+	);
+}
+
+fn sortable_header(
+	header: &mut TableRow<'_, '_>,
+	sort_order: &mut SortOrder,
+	column: SortColumn,
+	label: &str,
+	align: egui::Align,
+) {
+	let is_first_column = header.col_index() == 0;
+
+	let arrow = match (sort_order.column == column, sort_order.descending) {
+		(false, _) => "",
+		(true, false) => "⏶",
+		(true, true) => "⏷",
+	};
+
+	let (_, response) = header.col(|ui| {
+		let cell = ui.response();
+		if cell.hovered() {
+			let fill = ui.visuals().selection.bg_fill.gamma_multiply(0.3);
+			ui.painter().rect_filled(cell.rect, 0.0, fill);
+		}
+
+		match align {
+			egui::Align::Min => {
+				if is_first_column {
+					ui.add_space(EDGE_MARGIN);
+				}
+				ui.strong(format!("{label} {arrow}"));
+			}
+			egui::Align::Center => {
+				ui.centered_and_justified(|ui| {
+					ui.strong(format!("{label} {arrow}"));
+				});
+			}
+			egui::Align::Max => {
+				ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+					// Separate labels keep the text still
+					ui.spacing_mut().item_spacing.x = 3.0;
+					ui.strong(label);
+					ui.strong(arrow);
+				});
+			}
+		}
 	});
-	header.col(|ui| {
-		ui.centered_and_justified(|ui| {
-			ui.strong("Progress");
-		});
-	});
-	header.col(|ui| {
-		ui.centered_and_justified(|ui| {
-			ui.strong("Score");
-		});
-	});
-	header.col(|ui| {
-		ui.centered_and_justified(|ui| {
-			ui.strong("Type");
-		});
-	});
-	header.col(|ui| {
-		ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-			ui.strong("Season");
-		});
-	});
-	header.col(|ui| {
-		ui.centered_and_justified(|ui| {
-			ui.strong("Last updated");
-		});
-	});
+
+	if response.clicked() {
+		sort_order.select(column);
+	}
 }
 
 fn entry_row(

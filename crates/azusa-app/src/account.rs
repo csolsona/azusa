@@ -18,7 +18,13 @@ use crate::{
 	playback::{self, NowPlaying},
 	sync::{ListSync, ProgressChange, SyncEvent, SyncFailure},
 	task,
-	ui::{anime_info, anime_list, now_playing, sidebar::View, statusbar::Status},
+	ui::{
+		anime_info,
+		anime_list::{self, SortOrder},
+		now_playing,
+		sidebar::View,
+		statusbar::Status,
+	},
 };
 
 /// The logged in user. Contains their list and what they are watching.
@@ -27,6 +33,7 @@ pub struct Account {
 	pub entries: Vec<ListEntry>,
 	pub view: View,
 	selected_status: EntryStatus,
+	sort_order: SortOrder,
 	pub sync: ListSync,
 	/// Shown in settings; the session itself lives in the sync thread.
 	pub mal: MalConnection,
@@ -54,6 +61,7 @@ impl Account {
 			entries,
 			view: View::AnimeList,
 			selected_status: EntryStatus::Watching,
+			sort_order: SortOrder::default(),
 			sync,
 			mal,
 			playback: playback::spawn_monitor(ctx),
@@ -234,7 +242,13 @@ impl Account {
 		ui: &mut egui::Ui,
 		matched: Option<&HashMap<AniListId, Vec<LocalEpisode>>>,
 	) {
-		match anime_list::show(ui, &self.entries, &mut self.selected_status, matched) {
+		match anime_list::show(
+			ui,
+			&self.entries,
+			&mut self.selected_status,
+			&mut self.sort_order,
+			matched,
+		) {
 			Some(anime_list::Action::SetProgress(change)) => {
 				self.set_progress(change);
 			}
