@@ -202,10 +202,18 @@ fn entry_row(
 		.map(Vec::as_slice)
 		.unwrap_or_default();
 
+	let next_episode_downloaded = local_episodes
+		.iter()
+		.any(|episode| episode.parsed.episode == entry.progress + 1);
+
 	// Title
 	row.col(|ui| {
 		ui.add_space(EDGE_MARGIN);
-		ui.label(title);
+		if next_episode_downloaded {
+			ui.strong(title);
+		} else {
+			ui.label(title);
+		}
 	});
 
 	// Progress
