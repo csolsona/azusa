@@ -30,15 +30,23 @@ pub fn show(
 		size,
 		egui::Layout::right_to_left(egui::Align::Center),
 		|ui| {
-			ui.label(progress.to_string());
+			if progress == 0 {
+				ui.weak("0");
+			} else {
+				ui.label(progress.to_string());
+			}
 		},
 	);
-	ui.label("/");
+	ui.weak("/");
 	ui.allocate_ui_with_layout(
 		size,
 		egui::Layout::left_to_right(egui::Align::Center),
 		|ui| {
-			ui.label(episodes_text);
+			if total.is_some() {
+				ui.label(episodes_text);
+			} else {
+				ui.weak(episodes_text);
+			}
 		},
 	);
 
