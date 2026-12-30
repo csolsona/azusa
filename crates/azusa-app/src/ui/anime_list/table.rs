@@ -22,6 +22,7 @@ pub enum Action {
 
 pub fn show(
 	ui: &mut egui::Ui,
+	id_salt: impl egui::AsIdSalt,
 	entries: &[&ListEntry],
 	sort_order: &mut SortOrder,
 	matched: Option<&HashMap<AniListId, Vec<LocalEpisode>>>,
@@ -33,6 +34,7 @@ pub fn show(
 		let table_x_range = ui.clip_rect().x_range();
 
 		TableBuilder::new(ui)
+			.id_salt(id_salt)
 			.striped(true)
 			.auto_shrink(false)
 			.sense(egui::Sense::click())

@@ -5,7 +5,7 @@ use azusa_core::{
 	anime::{AniListId, ListEntry},
 	library::{self, LocalEpisode},
 };
-use eframe::egui;
+use eframe::egui::{self, util::IdTypeMap};
 
 use crate::{
 	account::{self, Account, SyncOutcome},
@@ -43,6 +43,8 @@ impl AzusaApp {
 			app.config = config;
 		}
 
+		// egui remembers scroll positions between sessions, but the lists should open at the top.
+		ctx.data_mut(IdTypeMap::remove_by_type::<egui::scroll_area::State>);
 		style::apply_default_styles(ctx);
 		app.start_scan(ctx);
 

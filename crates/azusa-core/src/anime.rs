@@ -9,7 +9,7 @@ pub struct ListEntry {
 	pub updated_at: Option<i64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum EntryStatus {
 	Watching,
 	Completed,

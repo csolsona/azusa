@@ -34,7 +34,13 @@ pub fn show(
 	sort_order.sort(&mut visible_entries);
 
 	ui.style_mut().interaction.selectable_labels = false;
-	table::show(ui, &visible_entries, sort_order, matched)
+	table::show(
+		ui,
+		(*selected_status, &query),
+		&visible_entries,
+		sort_order,
+		matched,
+	)
 }
 
 fn matches_search(entry: &ListEntry, query: &str) -> bool {
