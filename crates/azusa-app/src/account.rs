@@ -13,7 +13,7 @@ use azusa_core::{
 use eframe::egui;
 
 use crate::{
-	config::ProgressUpdate,
+	config::{AnimeListConfig, ProgressUpdate},
 	error::Error,
 	playback::{self, NowPlaying},
 	sync::{ListSync, ProgressChange, SyncEvent, SyncFailure},
@@ -243,6 +243,7 @@ impl Account {
 		&mut self,
 		ui: &mut egui::Ui,
 		matched: Option<&HashMap<AniListId, Vec<LocalEpisode>>>,
+		config: &AnimeListConfig,
 	) {
 		match anime_list::show(
 			ui,
@@ -251,6 +252,7 @@ impl Account {
 			&mut self.sort_order,
 			&mut self.search,
 			matched,
+			config,
 		) {
 			Some(anime_list::Action::SetProgress(change)) => {
 				self.set_progress(change);

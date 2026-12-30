@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub struct Config {
 	pub library: LibraryConfig,
+	pub anime_list: AnimeListConfig,
 	pub playback: PlaybackConfig,
 }
 
@@ -15,6 +16,35 @@ pub struct Config {
 pub struct LibraryConfig {
 	pub folders: Vec<PathBuf>,
 	pub aliases: TitleAliases,
+}
+
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AnimeListConfig {
+	pub cover_preview: CoverPreview,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub enum CoverPreview {
+	Off,
+	Small,
+	#[default]
+	Medium,
+	Large,
+	ExtraLarge,
+}
+
+impl CoverPreview {
+	/// The width of the cover, or `None` when it is off.
+	pub fn width(self) -> Option<f32> {
+		match self {
+			Self::Off => None,
+			Self::Small => Some(140.0),
+			Self::Medium => Some(170.0),
+			Self::Large => Some(200.0),
+			Self::ExtraLarge => Some(230.0),
+		}
+	}
 }
 
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]

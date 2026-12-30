@@ -289,7 +289,13 @@ impl eframe::App for AzusaApp {
 					});
 				}
 				AuthState::LoggedIn(account) => match &mut account.view {
-					View::AnimeList => account.anime_list_view(ui, self.library.matched()),
+					View::AnimeList => {
+						account.anime_list_view(
+							ui,
+							self.library.matched(),
+							&self.config.anime_list,
+						);
+					}
 					View::NowPlaying => {
 						account.now_playing_view(
 							ui,

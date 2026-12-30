@@ -8,13 +8,13 @@ use eframe::egui;
 use egui_extras::{Column, TableBuilder, TableRow};
 
 use crate::{
+	config::AnimeListConfig,
 	playback,
 	sync::ProgressChange,
 	ui::anime_list::{SortOrder, progress, sort::SortColumn},
 };
 
 const EDGE_MARGIN: f32 = 8.0;
-const COVER_WIDTH: f32 = 200.0;
 
 pub enum Action {
 	SetProgress(ProgressChange),
@@ -27,6 +27,7 @@ pub fn show(
 	entries: &[&ListEntry],
 	sort_order: &mut SortOrder,
 	matched: Option<&HashMap<AniListId, Vec<LocalEpisode>>>,
+	config: &AnimeListConfig,
 ) -> Option<Action> {
 	let mut action = None;
 
@@ -50,7 +51,8 @@ pub fn show(
 			.body(|body| {
 				body.rows(20.0, entries.len(), |row| {
 					let entry = entries[row.index()];
-					if let Some(row_action) = entry_row(row, entry, matched, table_x_range) {
+					if let Some(row_action) = entry_row(row, entry, matched, table_x_range, config)
+					{
 						action = Some(row_action);
 					}
 				});
@@ -171,6 +173,7 @@ fn entry_row(
 	entry: &ListEntry,
 	matched: Option<&HashMap<AniListId, Vec<LocalEpisode>>>,
 	table_x_range: egui::Rangef,
+	config: &AnimeListConfig,
 ) -> Option<Action> {
 	let mut action = None;
 
@@ -209,6 +212,8 @@ fn entry_row(
 		.iter()
 		.any(|episode| episode.parsed.episode == entry.progress + 1);
 
+	let cover_width = config.cover_preview.width();
+
 	// Title
 	let (_, title_cell) = row.col(|ui| {
 		ui.add_space(EDGE_MARGIN);
@@ -216,19 +221,21 @@ fn entry_row(
 		if next_episode_downloaded {
 			text = text.strong();
 		}
-		// The cell's tooltip already shows the full title.
-		ui.add(egui::Label::new(text).show_tooltip_when_elided(false));
+		// With covers on, the cell's tooltip already shows the full title.
+		ui.add(egui::Label::new(text).show_tooltip_when_elided(cover_width.is_none()));
 	});
 
-	title_cell.on_hover_ui_at_pointer(|ui| {
-		ui.set_max_width(COVER_WIDTH);
-		ui.label(title);
-		if let Some(cover_url) = &entry.anime.cover_url {
-			// Fixed width, because the tooltip keeps the height it had while the cover was loading.
-			let size = egui::vec2(COVER_WIDTH, f32::INFINITY);
-			ui.add(egui::Image::new(cover_url).fit_to_exact_size(size));
-		}
-	});
+	if let Some(cover_width) = cover_width {
+		title_cell.on_hover_ui_at_pointer(|ui| {
+			ui.set_max_width(cover_width);
+			ui.label(title);
+			if let Some(cover_url) = &entry.anime.cover_url {
+				// Fixed width, because the tooltip keeps the height it had while the cover was loading.
+				let size = egui::vec2(cover_width, f32::INFINITY);
+				ui.add(egui::Image::new(cover_url).fit_to_exact_size(size));
+			}
+		});
+	}
 
 	// Progress
 	row.col(|ui| {

@@ -6,7 +6,10 @@ use azusa_core::{
 };
 use eframe::egui;
 
-use crate::ui::anime_list::{Action, SortOrder, status_tabs, table};
+use crate::{
+	config::AnimeListConfig,
+	ui::anime_list::{Action, SortOrder, status_tabs, table},
+};
 
 pub fn show(
 	ui: &mut egui::Ui,
@@ -15,6 +18,7 @@ pub fn show(
 	sort_order: &mut SortOrder,
 	search: &mut String,
 	matched: Option<&HashMap<AniListId, Vec<LocalEpisode>>>,
+	config: &AnimeListConfig,
 ) -> Option<Action> {
 	status_tabs::show(ui, selected_status, search);
 
@@ -40,6 +44,7 @@ pub fn show(
 		&visible_entries,
 		sort_order,
 		matched,
+		config,
 	)
 }
 

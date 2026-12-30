@@ -2,7 +2,10 @@ use eframe::egui;
 
 use crate::{
 	account::MalConnection,
-	config::{AutoUpdateConfig, Config, LibraryConfig, PlaybackConfig, ProgressUpdate},
+	config::{
+		AnimeListConfig, AutoUpdateConfig, Config, CoverPreview, LibraryConfig, PlaybackConfig,
+		ProgressUpdate,
+	},
 	ui::{selectable_list, style},
 };
 
@@ -27,9 +30,10 @@ pub struct Settings {
 
 #[derive(Default, PartialEq)]
 enum SettingsView {
-	Accounts,
 	#[default]
+	Accounts,
 	Library,
+	AnimeList,
 	Playback,
 	About,
 }
@@ -71,6 +75,7 @@ impl Settings {
 					.show(ui, |ui| {
 						ui.selectable_value(&mut self.view, SettingsView::Accounts, "Accounts");
 						ui.selectable_value(&mut self.view, SettingsView::Library, "Library");
+						ui.selectable_value(&mut self.view, SettingsView::AnimeList, "Anime list");
 						ui.selectable_value(&mut self.view, SettingsView::Playback, "Playback");
 						ui.selectable_value(&mut self.view, SettingsView::About, "About");
 					});
@@ -107,6 +112,9 @@ impl Settings {
 						}
 						SettingsView::Library => {
 							self.library_page.show(ui, &mut draft.library);
+						}
+						SettingsView::AnimeList => {
+							anime_list_page(ui, &mut draft.anime_list);
 						}
 						SettingsView::Playback => {
 							self.playback_page.show(ui, &mut draft.playback);
@@ -226,6 +234,22 @@ impl LibraryPage {
 			}
 		});
 	}
+}
+
+fn anime_list_page(ui: &mut egui::Ui, anime_list: &mut AnimeListConfig) {
+	ui.heading("Anime list");
+
+	ui.strong("Show anime cover when hovering a title");
+	egui::Frame::group(ui.style()).show(ui, |ui| {
+		ui.horizontal(|ui| {
+			let selected = &mut anime_list.cover_preview;
+			ui.selectable_value(selected, CoverPreview::Off, "Off");
+			ui.selectable_value(selected, CoverPreview::Small, "Small");
+			ui.selectable_value(selected, CoverPreview::Medium, "Medium");
+			ui.selectable_value(selected, CoverPreview::Large, "Large");
+			ui.selectable_value(selected, CoverPreview::ExtraLarge, "Extra large");
+		});
+	});
 }
 
 #[derive(Default)]
