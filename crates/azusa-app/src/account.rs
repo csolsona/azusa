@@ -34,6 +34,7 @@ pub struct Account {
 	pub view: View,
 	selected_status: EntryStatus,
 	sort_order: SortOrder,
+	search: String,
 	pub sync: ListSync,
 	/// Shown in settings; the session itself lives in the sync thread.
 	pub mal: MalConnection,
@@ -62,6 +63,7 @@ impl Account {
 			view: View::AnimeList,
 			selected_status: EntryStatus::Watching,
 			sort_order: SortOrder::default(),
+			search: String::new(),
 			sync,
 			mal,
 			playback: playback::spawn_monitor(ctx),
@@ -247,6 +249,7 @@ impl Account {
 			&self.entries,
 			&mut self.selected_status,
 			&mut self.sort_order,
+			&mut self.search,
 			matched,
 		) {
 			Some(anime_list::Action::SetProgress(change)) => {

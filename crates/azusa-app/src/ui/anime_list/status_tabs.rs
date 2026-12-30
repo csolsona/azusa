@@ -3,13 +3,15 @@ use eframe::egui;
 
 use crate::ui::style;
 
-pub fn show(ui: &mut egui::Ui, selected: &mut EntryStatus) {
+pub fn show(ui: &mut egui::Ui, selected: &mut EntryStatus, search: &mut String) {
 	let row = ui.horizontal(|ui| {
 		ui.spacing_mut().item_spacing.x = 0.0;
 		let mut selected_rect = None;
 
+		let searching = !search.trim().is_empty();
+
 		for status in EntryStatus::ALL {
-			let is_selected = *selected == status;
+			let is_selected = !searching && *selected == status;
 			let response = status_tab(ui, status, is_selected);
 
 			if is_selected {
@@ -17,22 +19,33 @@ pub fn show(ui: &mut egui::Ui, selected: &mut EntryStatus) {
 			}
 			if response.clicked() {
 				*selected = status;
+				search.clear();
 			}
 		}
+
+		ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+			ui.add(
+				egui::TextEdit::singleline(search)
+					.hint_text("Search")
+					.desired_width(180.0),
+			);
+		});
 
 		selected_rect
 	});
 
-	if let Some(tab) = row.inner {
-		let border = ui.visuals().widgets.noninteractive.bg_stroke;
-		let area = ui.clip_rect();
-		let painter = ui.painter();
+	let border = ui.visuals().widgets.noninteractive.bg_stroke;
+	let area = ui.clip_rect();
+	let painter = ui.painter();
 
+	if let Some(tab) = row.inner {
 		// The gap under the selected tab makes it look connected to the table.
 		if tab.left() > area.left() {
 			painter.hline(area.left()..=tab.left(), tab.bottom(), border);
 		}
 		painter.hline(tab.right()..=area.right(), tab.bottom(), border);
+	} else {
+		painter.hline(area.x_range(), row.response.rect.bottom(), border);
 	}
 }
 

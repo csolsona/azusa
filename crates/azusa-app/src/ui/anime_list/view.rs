@@ -13,17 +13,39 @@ pub fn show(
 	entries: &[ListEntry],
 	selected_status: &mut EntryStatus,
 	sort_order: &mut SortOrder,
+	search: &mut String,
 	matched: Option<&HashMap<AniListId, Vec<LocalEpisode>>>,
 ) -> Option<Action> {
-	status_tabs::show(ui, selected_status);
+	status_tabs::show(ui, selected_status, search);
 
-	let mut tab_entries: Vec<&ListEntry> = entries
+	let query = search.trim().to_lowercase();
+
+	let mut visible_entries: Vec<&ListEntry> = entries
 		.iter()
-		.filter(|entry| entry.status == *selected_status)
+		.filter(|entry| {
+			if query.is_empty() {
+				entry.status == *selected_status
+			} else {
+				matches_search(entry, &query)
+			}
+		})
 		.collect();
 
-	sort_order.sort(&mut tab_entries);
+	sort_order.sort(&mut visible_entries);
 
 	ui.style_mut().interaction.selectable_labels = false;
-	table::show(ui, &tab_entries, sort_order, matched)
+	table::show(ui, &visible_entries, sort_order, matched)
+}
+
+fn matches_search(entry: &ListEntry, query: &str) -> bool {
+	let title = &entry.anime.title;
+
+	[
+		Some(title.romaji.as_str()),
+		title.english.as_deref(),
+		Some(title.native.as_str()),
+	]
+	.into_iter()
+	.flatten()
+	.any(|title| title.to_lowercase().contains(query))
 }
