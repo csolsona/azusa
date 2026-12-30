@@ -105,7 +105,7 @@ pub enum MediaListStatus {
 #[derive(cynic::QueryFragment)]
 #[cynic(graphql_type = "MediaCoverImage")]
 pub struct MediaCoverImage {
-	pub extra_large: Option<String>,
+	pub large: Option<String>,
 }
 
 #[derive(cynic::QueryFragment, Default)]

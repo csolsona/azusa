@@ -11,7 +11,7 @@ repository = "https://github.com/csolsona/azusa"
 [workspace.dependencies]
 azusa-core = { path = "crates/azusa-core" }
 eframe = { version = "0.38", features = ["persistence"] }
-egui_extras = "0.38"
+egui_extras = { version = "0.38", features = ["http", "image"] }
 thiserror = "2"
 tiny_http = "0.12"
 ureq = { version = "3", features = ["json"] }
@@ -31,6 +31,11 @@ serde = { version = "1", features = ["derive"] }
 directories = "6"
 getrandom = "0.4"
 serde_json = "1"
+# Turn on JPEG and PNG support for the covers that egui_extras loads
+image = { version = "0.25", default-features = false, features = [
+  "jpeg",
+  "png",
+] }
 
 [profile.release]
 strip = "debuginfo"

@@ -46,6 +46,8 @@ impl AzusaApp {
 		// egui remembers scroll positions between sessions, but the lists should open at the top.
 		ctx.data_mut(IdTypeMap::remove_by_type::<egui::scroll_area::State>);
 		style::apply_default_styles(ctx);
+		egui_extras::install_image_loaders(ctx);
+
 		app.start_scan(ctx);
 
 		match anilist::load_token() {

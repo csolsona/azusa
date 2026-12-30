@@ -91,6 +91,7 @@ mod tests {
 				format: None,
 				season,
 				season_year,
+				cover_url: None,
 			},
 			progress: 0,
 			score: None,

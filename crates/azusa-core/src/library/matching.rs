@@ -335,6 +335,7 @@ mod tests {
 				format: None,
 				season: None,
 				season_year: None,
+				cover_url: None,
 			},
 			progress: 0,
 			score: None,

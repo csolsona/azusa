@@ -40,6 +40,7 @@ pub struct Anime {
 	pub format: Option<AnimeFormat>,
 	pub season: Option<AnimeSeason>,
 	pub season_year: Option<u32>,
+	pub cover_url: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

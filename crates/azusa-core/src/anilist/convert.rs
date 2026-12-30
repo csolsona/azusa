@@ -102,6 +102,8 @@ impl TryFrom<Media> for Anime {
 
 		let season_year = media.season_year.and_then(|year| u32::try_from(year).ok());
 
+		let cover_url = media.cover_image.and_then(|cover_image| cover_image.large);
+
 		Ok(Self {
 			anilist_id,
 			mal_id,
@@ -111,6 +113,7 @@ impl TryFrom<Media> for Anime {
 			format,
 			season,
 			season_year,
+			cover_url,
 		})
 	}
 }
