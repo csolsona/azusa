@@ -108,6 +108,20 @@ impl TitleKey {
 			None => Self::new(title, None),
 		}
 	}
+
+	/// Creates the key for the part of a title before its subtitle (e.g. "Saijo no Osewa: Takane no…").
+	///
+	/// Returns `None` if the title has no subtitle.
+	fn from_short_title(title: &str) -> Option<Self> {
+		let (name, season) = match parse::split_season(title) {
+			Some((name, season)) => (name, Some(season)),
+			None => (title.to_owned(), None),
+		};
+
+		let (short, _) = name.split_once(": ")?;
+
+		Some(Self::new(short, season))
+	}
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -122,30 +136,44 @@ type TitleIndex = HashMap<TitleKey, TitleMatch>;
 /// Indexes each anime by its titles and their seasons.
 fn title_index(titles: &[AnimeTitles]) -> TitleIndex {
 	let mut index = HashMap::new();
+	let mut short_index = HashMap::new();
 
 	for anime in titles {
 		for title in &anime.titles {
 			let key = TitleKey::from_title(title);
+			insert_key(&mut index, key, anime.id);
 
-			if key.name.is_empty() {
-				continue;
+			if let Some(short_key) = TitleKey::from_short_title(title) {
+				insert_key(&mut short_index, short_key, anime.id);
 			}
-
-			index
-				.entry(key)
-				.and_modify(|existing| match existing {
-					// e.g. "K-ON!" and "K-ON!!" both normalize to "kon".
-					TitleMatch::Unique(first) if *first != anime.id => {
-						*existing = TitleMatch::Ambiguous(vec![*first, anime.id]);
-					}
-					TitleMatch::Ambiguous(ids) if !ids.contains(&anime.id) => ids.push(anime.id),
-					_ => {}
-				})
-				.or_insert(TitleMatch::Unique(anime.id));
 		}
 	}
 
+	// Shortened titles never replace a full one
+	for (key, title_match) in short_index {
+		index.entry(key).or_insert(title_match);
+	}
+
 	index
+}
+
+/// Adds an anime to the index, marking the key as ambiguous if another anime already uses it.
+fn insert_key(index: &mut TitleIndex, key: TitleKey, id: AniListId) {
+	if key.name.is_empty() {
+		return;
+	}
+
+	index
+		.entry(key)
+		.and_modify(|existing| match existing {
+			// e.g. "K-ON!" and "K-ON!!" both normalize to "kon".
+			TitleMatch::Unique(first) if *first != id => {
+				*existing = TitleMatch::Ambiguous(vec![*first, id]);
+			}
+			TitleMatch::Ambiguous(ids) if !ids.contains(&id) => ids.push(id),
+			_ => {}
+		})
+		.or_insert(TitleMatch::Unique(id));
 }
 
 /// Adds the user's aliases to the index, overriding any match by title, ambiguous ones included.
@@ -322,6 +350,42 @@ mod tests {
 				AniListId(3)
 			]))
 		);
+	}
+
+	#[test]
+	fn indexes_titles_without_their_subtitle() {
+		let index = title_index(&[
+			AnimeTitles {
+				id: AniListId(1),
+				titles: vec!["Uma Musume: Pretty Derby"],
+			},
+			AnimeTitles {
+				id: AniListId(2),
+				titles: vec!["Uma Musume: Pretty Derby Season 3"],
+			},
+			AnimeTitles {
+				id: AniListId(3),
+				titles: vec!["Sousou no Frieren"],
+			},
+			AnimeTitles {
+				id: AniListId(4),
+				titles: vec!["Sousou no Frieren: ●● no Mahou"],
+			},
+		]);
+
+		let cases = [
+			("Uma Musume", None, 1),
+			("Uma Musume", Some(3), 2),
+			("Sousou no Frieren", None, 3),
+		];
+
+		for (name, season, id) in cases {
+			assert_eq!(
+				index.get(&TitleKey::new(name, season)),
+				Some(&TitleMatch::Unique(AniListId(id))),
+				"case: {name} {season:?}"
+			);
+		}
 	}
 
 	#[test]
