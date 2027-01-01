@@ -2,7 +2,8 @@ use std::num::TryFromIntError;
 
 use crate::{
 	anilist::api::{
-		Media, MediaFormat, MediaList, MediaListGroup, MediaListStatus, MediaSeason, MediaTitle,
+		Media, MediaFormat, MediaList, MediaListGroup, MediaListStatus, MediaSeason, MediaStatus,
+		MediaTitle,
 	},
 	anime::{
 		AniListId, Anime, AnimeFormat, AnimeSeason, AnimeTitle, EntryStatus, ListEntry,
@@ -92,6 +93,15 @@ impl TryFrom<Media> for Anime {
 			.filter(|&episodes| episodes > 0)
 			.and_then(|episodes| u32::try_from(episodes).ok());
 
+		let aired_episodes = if media.status == Some(MediaStatus::NotYetReleased) {
+			Some(0)
+		} else {
+			media
+				.next_airing_episode
+				.and_then(|next| u32::try_from(next.episode).ok())
+				.map(|next_episode| next_episode.saturating_sub(1))
+		};
+
 		let duration = media
 			.duration
 			.and_then(|duration| u32::try_from(duration).ok());
@@ -109,6 +119,7 @@ impl TryFrom<Media> for Anime {
 			mal_id,
 			title,
 			episodes,
+			aired_episodes,
 			duration,
 			format,
 			season,

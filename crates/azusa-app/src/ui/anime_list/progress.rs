@@ -20,6 +20,7 @@ pub fn show(
 	let bar = progress_bar(
 		ui,
 		progress,
+		entry.anime.aired_episodes,
 		total,
 		episodes,
 		style::status_color(entry.status),
@@ -97,6 +98,7 @@ pub fn show(
 fn progress_bar(
 	ui: &mut egui::Ui,
 	progress: u32,
+	aired: Option<u32>,
 	total: Option<u32>,
 	episodes: &[LocalEpisode],
 	color: egui::Color32,
@@ -107,12 +109,26 @@ fn progress_bar(
 	ui.painter()
 		.rect_filled(rect, 0.0, ui.visuals().extreme_bg_color);
 
-	// Downloaded episodes strip background
 	let episode_strip =
 		egui::Rect::from_min_max(egui::pos2(rect.left(), rect.bottom() - 3.0), rect.max);
 
+	// Aired episodes strip
+	let aired_fraction = match (aired, total) {
+		(Some(0), _) => 0.0,
+		(Some(aired), Some(total)) => aired as f32 / total as f32,
+		_ => 1.0,
+	};
+
+	let aired_strip = egui::Rect::from_min_size(
+		episode_strip.min,
+		egui::vec2(
+			episode_strip.width() * aired_fraction.clamp(0.0, 1.0),
+			episode_strip.height(),
+		),
+	);
+
 	ui.painter()
-		.rect_filled(episode_strip, 0.0, ui.visuals().widgets.inactive.bg_fill);
+		.rect_filled(aired_strip, 0.0, ui.visuals().widgets.inactive.bg_fill);
 
 	// Progress bar fill
 	let fraction = match (progress, total) {

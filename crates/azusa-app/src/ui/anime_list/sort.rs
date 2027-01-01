@@ -87,6 +87,7 @@ mod tests {
 					native: String::new(),
 				},
 				episodes: None,
+				aired_episodes: None,
 				duration: None,
 				format: None,
 				season,

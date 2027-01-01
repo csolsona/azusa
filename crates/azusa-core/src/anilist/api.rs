@@ -71,6 +71,8 @@ pub struct Media {
 	pub id_mal: Option<i32>,
 	pub title: Option<MediaTitle>,
 	pub episodes: Option<i32>,
+	pub next_airing_episode: Option<NextAiringEpisode>,
+	pub status: Option<MediaStatus>,
 	pub duration: Option<i32>,
 	pub format: Option<MediaFormat>,
 	pub season: Option<MediaSeason>,
@@ -93,6 +95,14 @@ pub enum MediaFormat {
 }
 
 #[derive(cynic::Enum, Clone, Copy, Debug, PartialEq, Eq)]
+#[cynic(non_exhaustive)]
+pub enum MediaStatus {
+	NotYetReleased,
+	#[cynic(fallback)]
+	Other,
+}
+
+#[derive(cynic::Enum, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MediaListStatus {
 	Current,
 	Completed,
@@ -106,6 +116,12 @@ pub enum MediaListStatus {
 #[cynic(graphql_type = "MediaCoverImage")]
 pub struct MediaCoverImage {
 	pub large: Option<String>,
+}
+
+#[derive(cynic::QueryFragment)]
+#[cynic(graphql_type = "AiringSchedule")]
+pub struct NextAiringEpisode {
+	pub episode: i32,
 }
 
 #[derive(cynic::QueryFragment, Default)]

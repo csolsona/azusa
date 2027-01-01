@@ -433,6 +433,7 @@ mod tests {
 				mal_id: None,
 				title,
 				episodes: None,
+				aired_episodes: None,
 				duration: None,
 				format: None,
 				season: None,

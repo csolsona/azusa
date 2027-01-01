@@ -36,6 +36,8 @@ pub struct Anime {
 	pub mal_id: Option<MyAnimeListId>,
 	pub title: AnimeTitle,
 	pub episodes: Option<u32>,
+	// TODO: `None` when no upcoming episode is scheduled, usually because the anime has finished
+	pub aired_episodes: Option<u32>,
 	pub duration: Option<u32>,
 	pub format: Option<AnimeFormat>,
 	pub season: Option<AnimeSeason>,
