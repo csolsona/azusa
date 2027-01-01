@@ -1,4 +1,4 @@
-const VIDEO_PLAYERS: [&str; 2] = ["mpv", "haruna"];
+const VIDEO_PLAYERS: [&str; 4] = ["haruna", "mpc-qt", "mpv", "vlc"];
 
 /// Returns the file name of the video open in a video player, if any.
 #[cfg(target_os = "linux")]
