@@ -11,6 +11,7 @@ use eframe::egui;
 enum Command {
 	Progress {
 		change: ProgressChange,
+		status: Option<EntryStatus>,
 		mal_id: Option<MyAnimeListId>,
 	},
 	SetMal(Option<myanimelist::Session>),
@@ -69,8 +70,12 @@ impl ListSync {
 						let _ = event_tx.send(SyncEvent::Reloaded(session.anime_lists()));
 						ctx.request_repaint();
 					}
-					Command::Progress { change, mal_id } => {
-						match session.update_progress(change.anime_id, change.progress) {
+					Command::Progress {
+						change,
+						status,
+						mal_id,
+					} => {
+						match session.update_progress(change.anime_id, change.progress, status) {
 							Ok(status) => {
 								let progress = change.progress;
 								let _ = event_tx.send(SyncEvent::ProgressSaved(change));
@@ -105,8 +110,17 @@ impl ListSync {
 		Self { tx, event_rx }
 	}
 
-	pub fn send(&self, change: ProgressChange, mal_id: Option<MyAnimeListId>) {
-		let _ = self.tx.send(Command::Progress { change, mal_id });
+	pub fn send(
+		&self,
+		change: ProgressChange,
+		status: Option<EntryStatus>,
+		mal_id: Option<MyAnimeListId>,
+	) {
+		let _ = self.tx.send(Command::Progress {
+			change,
+			status,
+			mal_id,
+		});
 	}
 
 	/// Replaces the `MyAnimeList` session used for new updates; `None` stops mirroring.

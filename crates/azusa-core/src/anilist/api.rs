@@ -143,7 +143,7 @@ pub enum MediaSeason {
 #[derive(cynic::QueryFragment)]
 #[cynic(graphql_type = "Mutation", variables = "SaveProgressArguments")]
 struct SaveProgressMutation {
-	#[arguments(mediaId: $media_id, progress: $progress)]
+	#[arguments(mediaId: $media_id, progress: $progress, status: $status)]
 	#[cynic(rename = "SaveMediaListEntry")]
 	save_media_list_entry: Option<SavedEntry>,
 }
@@ -152,6 +152,8 @@ struct SaveProgressMutation {
 struct SaveProgressArguments {
 	media_id: i32,
 	progress: i32,
+	#[cynic(skip_serializing_if = "Option::is_none")]
+	status: Option<MediaListStatus>,
 }
 
 #[derive(cynic::QueryFragment)]
@@ -198,8 +200,8 @@ impl Session {
 			.ok_or(Error::MissingData)
 	}
 
-	/// Sets the episode progress of a list entry. Returns the entry's status after the save,
-	/// which `AniList` may change (e.g. to Completed on the last episode).
+	/// Sets the episode progress of a list entry, and its status if one is given.
+	/// Returns the entry's status after the save, which `AniList` may change (e.g. to Completed on the last episode).
 	///
 	/// # Errors
 	/// [`Error::Http`] if the request fails.
@@ -209,10 +211,12 @@ impl Session {
 		&self,
 		anime_id: AniListId,
 		progress: u32,
+		status: Option<EntryStatus>,
 	) -> Result<EntryStatus, Error> {
 		let operation = SaveProgressMutation::build(SaveProgressArguments {
 			media_id: anime_id.0.cast_signed(),
 			progress: progress.cast_signed(),
+			status: status.map(MediaListStatus::from),
 		});
 
 		send(&self.token, operation)?

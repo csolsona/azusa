@@ -76,6 +76,19 @@ impl From<MediaListStatus> for EntryStatus {
 	}
 }
 
+impl From<EntryStatus> for MediaListStatus {
+	fn from(status: EntryStatus) -> Self {
+		match status {
+			EntryStatus::Watching => Self::Current,
+			EntryStatus::Completed => Self::Completed,
+			EntryStatus::Paused => Self::Paused,
+			EntryStatus::Dropped => Self::Dropped,
+			EntryStatus::Planning => Self::Planning,
+			EntryStatus::Rewatching => Self::Repeating,
+		}
+	}
+}
+
 impl TryFrom<Media> for Anime {
 	type Error = TryFromIntError;
 

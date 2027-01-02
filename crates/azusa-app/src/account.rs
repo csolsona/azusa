@@ -210,9 +210,15 @@ impl Account {
 			return;
 		};
 
+		let new_status = starts_watching(entry, change.progress).then_some(EntryStatus::Watching);
+
+		if let Some(status) = new_status {
+			entry.status = status;
+		}
+
 		entry.progress = change.progress;
 		let mal_id = entry.anime.mal_id;
-		self.sync.send(change, mal_id);
+		self.sync.send(change, new_status, mal_id);
 	}
 
 	fn playing_entry(&self) -> Option<&ListEntry> {
@@ -324,4 +330,59 @@ pub fn find_entry(entries: &[ListEntry], anime_id: AniListId) -> Option<&ListEnt
 	entries
 		.iter()
 		.find(|entry| entry.anime.anilist_id == anime_id)
+}
+
+/// Whether this progress change means the user has started watching a planned anime.
+fn starts_watching(entry: &ListEntry, progress: u32) -> bool {
+	entry.status == EntryStatus::Planning
+		&& entry.progress < progress
+		&& entry.anime.episodes.is_none_or(|total| progress < total)
+}
+
+#[cfg(test)]
+mod tests {
+	use azusa_core::anime::{Anime, AnimeTitle};
+
+	use super::*;
+
+	fn entry(status: EntryStatus, progress: u32, episodes: Option<u32>) -> ListEntry {
+		ListEntry {
+			anime: Anime {
+				anilist_id: AniListId(1),
+				mal_id: None,
+				title: AnimeTitle {
+					romaji: String::new(),
+					english: None,
+					native: String::new(),
+				},
+				episodes,
+				aired_episodes: None,
+				duration: None,
+				format: None,
+				season: None,
+				season_year: None,
+				cover_url: None,
+			},
+			progress,
+			score: None,
+			status,
+			updated_at: None,
+		}
+	}
+
+	#[test]
+	fn first_episode_starts_a_planned_anime() {
+		let cases = [
+			(entry(EntryStatus::Planning, 0, Some(12)), 1, true),
+			(entry(EntryStatus::Planning, 0, Some(2)), 1, true),
+			(entry(EntryStatus::Planning, 0, None), 1, true),
+			(entry(EntryStatus::Planning, 0, Some(1)), 1, false),
+			(entry(EntryStatus::Planning, 3, Some(12)), 2, false),
+			(entry(EntryStatus::Paused, 3, Some(12)), 4, false),
+		];
+
+		for (entry, progress, expected) in cases {
+			assert_eq!(starts_watching(&entry, progress), expected);
+		}
+	}
 }
