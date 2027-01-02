@@ -1,5 +1,6 @@
 pub mod anime_info;
 pub mod anime_list;
+pub mod cover;
 pub mod now_playing;
 pub mod selectable_list;
 pub mod settings;

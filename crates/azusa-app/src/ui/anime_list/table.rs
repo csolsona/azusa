@@ -11,7 +11,10 @@ use crate::{
 	config::AnimeListConfig,
 	playback,
 	sync::ProgressChange,
-	ui::anime_list::{SortOrder, progress, sort::SortColumn},
+	ui::{
+		anime_list::{SortOrder, progress, sort::SortColumn},
+		cover,
+	},
 };
 
 const EDGE_MARGIN: f32 = 8.0;
@@ -229,11 +232,7 @@ fn entry_row(
 		title_cell.on_hover_ui_at_pointer(|ui| {
 			ui.set_max_width(cover_width);
 			ui.label(title);
-			if let Some(cover_url) = &entry.anime.cover_url {
-				// Fixed width, because the tooltip keeps the height it had while the cover was loading.
-				let size = egui::vec2(cover_width, f32::INFINITY);
-				ui.add(egui::Image::new(cover_url).fit_to_exact_size(size));
-			}
+			cover::show(ui, &entry.anime, cover_width);
 		});
 	}
 

@@ -4,9 +4,10 @@ use azusa_core::{
 };
 use eframe::egui;
 
-use crate::ui::selectable_list;
+use crate::ui::{cover, selectable_list};
 
 const NOT_FOUND: &str = "Couldn't find this anime in your lists";
+const COVER_WIDTH: f32 = 200.0;
 
 /// State of an open anime info view.
 #[derive(PartialEq)]
@@ -47,6 +48,20 @@ pub fn show(
 		return None;
 	};
 
+	ui.horizontal_top(|ui| {
+		cover::show(ui, &entry.anime, COVER_WIDTH);
+
+		ui.vertical(|ui| details(ui, page, entry, aliases)).inner
+	})
+	.inner
+}
+
+fn details(
+	ui: &mut egui::Ui,
+	page: &mut Page,
+	entry: &ListEntry,
+	aliases: &TitleAliases,
+) -> Option<Action> {
 	let title = &entry.anime.title.romaji;
 	ui.heading(title);
 
