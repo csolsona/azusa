@@ -50,6 +50,19 @@ pub fn show(
 	let title = &entry.anime.title.romaji;
 	ui.heading(title);
 
+	// Links
+	ui.horizontal(|ui| {
+		let anilist_url = format!("https://anilist.co/anime/{}", entry.anime.anilist_id.0);
+		ui.hyperlink_to("View on AniList ↗", anilist_url);
+
+		if let Some(mal_id) = entry.anime.mal_id {
+			let mal_url = format!("https://myanimelist.net/anime/{}", mal_id.0);
+			ui.hyperlink_to("View on MyAnimeList ↗", mal_url);
+		}
+	});
+
+	ui.add_space(8.0);
+
 	let alias_titles = alias_titles(aliases, entry.anime.anilist_id);
 
 	ui.strong("Alternative titles");
