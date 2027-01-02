@@ -51,7 +51,11 @@ impl TryFrom<MediaList> for ListEntry {
 			.map(EntryStatus::from)
 			.ok_or(InvalidEntry::MissingStatus)?;
 
-		let updated_at = entry.updated_at.map(i64::from);
+		let updated_at = entry
+			.updated_at
+			// AniList sends 0 when it has no update date.
+			.filter(|&updated_at| updated_at > 0)
+			.map(i64::from);
 
 		Ok(Self {
 			anime,
